@@ -245,6 +245,47 @@ void test_apply_settings_keeps_running_call() {
   TEST_ASSERT_EQUAL(Call::Cool, c.call());
 }
 
+void test_freeze_protection_heats_in_off_mode() {
+  Settings s = coolOnly();
+  s.heatEnabled = true;
+  Controller c(s);  // mode Off
+  c.tick(0);
+  uint32_t t = MIN;
+  c.updateTemperature(8.0f, t);  // 46 F: fine
+  TEST_ASSERT_FALSE(c.tick(t).w);
+  c.updateTemperature(7.0f, t);  // below 45 F
+  TEST_ASSERT_TRUE(c.tick(t).w);
+  TEST_ASSERT_TRUE(c.freezeProtecting());
+  t += 5 * MIN;
+  c.updateTemperature(7.9f, t);  // not yet 1 C above
+  TEST_ASSERT_TRUE(c.tick(t).w);
+  c.updateTemperature(8.3f, t);
+  TEST_ASSERT_FALSE(c.tick(t).w);
+}
+
+void test_no_freeze_protection_without_heat() {
+  Controller c(coolOnly());
+  c.tick(0);
+  c.updateTemperature(2.0f, MIN);
+  TEST_ASSERT_FALSE(c.tick(MIN).w);
+}
+
+void test_long_run_alert() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  const uint32_t start = t;
+  c.updateTemperature(26.0f, start + 119 * MIN);
+  c.tick(start + 119 * MIN);
+  TEST_ASSERT_FALSE(c.longRunAlert());
+  c.updateTemperature(26.0f, start + 120 * MIN);
+  c.tick(start + 120 * MIN);
+  TEST_ASSERT_TRUE(c.longRunAlert());
+  TEST_ASSERT_TRUE(c.outputs().y);  // alert only, keeps running
+  c.updateTemperature(20.0f, start + 121 * MIN);
+  c.tick(start + 121 * MIN);
+  TEST_ASSERT_FALSE(c.longRunAlert());
+}
+
 void test_millis_wraparound() {
   Controller c(coolOnly());
   c.setMode(Mode::Cool);
@@ -276,6 +317,9 @@ int main(int, char**) {
   RUN_TEST(test_fan_only_mode);
   RUN_TEST(test_fan_always_on);
   RUN_TEST(test_apply_settings_keeps_running_call);
+  RUN_TEST(test_freeze_protection_heats_in_off_mode);
+  RUN_TEST(test_no_freeze_protection_without_heat);
+  RUN_TEST(test_long_run_alert);
   RUN_TEST(test_millis_wraparound);
   return UNITY_END();
 }

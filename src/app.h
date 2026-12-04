@@ -18,6 +18,12 @@ void setCoolSetpointC(float c);
 void setHeatSetpointC(float c);
 void setFanAlwaysOn(bool on);
 
+// Used by the schedule / away logic: changes setpoints without starting a hold.
+void setSetpointsFromSchedule(float heatC, float coolC);
+
+// Humidity from the optional SHT31, NAN if none.
+float humidity();
+
 // Re-apply cfg() to the controller, network, display and MQTT after a change,
 // and save it. Returns false if saving to flash failed.
 bool configChanged();

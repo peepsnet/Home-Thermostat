@@ -54,6 +54,15 @@ struct Settings {
   // Whether a heat stage (W) is wired and allowed at all.
   bool heatEnabled = false;
 
+  // Freeze protection: with heat installed, heat whenever the room drops to
+  // freezeC, in any mode (even Off), until it is freezeC + 1 C again.
+  bool freezeProtect = true;
+  float freezeC = 7.2f;  // 45 F
+
+  // Raise an alert (not a shutdown) when one heat/cool call has run this long
+  // without reaching the setpoint. 0 disables.
+  uint32_t longRunAlertMs = 120UL * 60UL * 1000UL;
+
   // Sensor fault detection: no valid reading for this long, or a reading
   // outside [minValidC, maxValidC], shuts the equipment off.
   uint32_t maxSensorAgeMs = 30UL * 1000UL;
@@ -90,6 +99,8 @@ class Controller {
   Outputs tick(uint32_t nowMs);
 
   bool sensorFault() const { return fault_; }
+  bool freezeProtecting() const { return freezing_; }
+  bool longRunAlert() const { return longRun_; }
   bool hasReading() const { return haveReading_; }
   float temperature() const { return tempC_; }
   Call call() const { return call_; }
@@ -104,7 +115,7 @@ class Controller {
   static const char* callName(Call c);
 
  private:
-  Call desiredCall() const;
+  Call desiredCall(bool freezeWant) const;
   bool minOffSatisfied(Call target, uint32_t nowMs) const;
   void enforceSetpointOrder(bool coolChanged);
 
@@ -118,6 +129,8 @@ class Controller {
   bool started_ = false;
   bool haveReading_ = false;
   bool fault_ = true;  // Faulted until the first good reading arrives.
+  bool freezing_ = false;
+  bool longRun_ = false;
   float tempC_ = 0.0f;
   uint32_t lastReadingMs_ = 0;
   uint32_t callStartMs_ = 0;

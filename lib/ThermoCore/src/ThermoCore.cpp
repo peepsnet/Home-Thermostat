@@ -46,7 +46,7 @@ void Controller::updateTemperature(float c, uint32_t nowMs) {
   haveReading_ = true;
 }
 
-Call Controller::desiredCall() const {
+Call Controller::desiredCall(bool freezeWant) const {
   const float t = tempC_;
   const float h = s_.hysteresisC;
 
@@ -61,7 +61,7 @@ Call Controller::desiredCall() const {
                                      : (t <= s_.heatSetpointC - h);
   }
   if (wantCool) return Call::Cool;  // Deadband makes both true impossible.
-  if (wantHeat) return Call::Heat;
+  if (wantHeat || freezeWant) return Call::Heat;
   return Call::None;
 }
 
@@ -89,12 +89,15 @@ Outputs Controller::tick(uint32_t nowMs) {
            (uint32_t)(nowMs - lastReadingMs_) > s_.maxSensorAgeMs ||
            tempC_ < s_.minValidC || tempC_ > s_.maxValidC;
 
-  const Call desired = fault_ ? Call::None : desiredCall();
+  const bool freezeWant =
+      !fault_ && s_.heatEnabled && s_.freezeProtect &&
+      (call_ == Call::Heat ? tempC_ < s_.freezeC + 1.0f : tempC_ <= s_.freezeC);
+  const Call desired = fault_ ? Call::None : desiredCall(freezeWant);
 
   if (call_ != Call::None && desired != call_) {
     const bool modeStillAllows =
         (call_ == Call::Cool && (mode_ == Mode::Cool || mode_ == Mode::Auto)) ||
-        (call_ == Call::Heat && (mode_ == Mode::Heat || mode_ == Mode::Auto));
+        (call_ == Call::Heat && (mode_ == Mode::Heat || mode_ == Mode::Auto || freezeWant));
     // A fault or a mode change stops immediately. Reaching the setpoint only
     // stops once the minimum run time has elapsed.
     const bool forced = fault_ || !modeStillAllows;
@@ -110,6 +113,10 @@ Outputs Controller::tick(uint32_t nowMs) {
     call_ = desired;
     callStartMs_ = nowMs;
   }
+
+  freezing_ = freezeWant && call_ == Call::Heat && mode_ != Mode::Heat && mode_ != Mode::Auto;
+  longRun_ = call_ != Call::None && s_.longRunAlertMs > 0 &&
+             (uint32_t)(nowMs - callStartMs_) >= s_.longRunAlertMs;
 
   Outputs o;
   o.y = (call_ == Call::Cool);

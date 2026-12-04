@@ -6,7 +6,10 @@
 
 #include "app.h"
 #include "net.h"
+#include "schedule.h"
 #include "settings.h"
+#include "stats.h"
+#include "updater.h"
 #include "web_ui.h"
 
 using thermo::Mode;
@@ -325,6 +328,48 @@ void handleDecommission() {
   app::matterDecommission();
 }
 
+void handleHistory() {
+  if (!authorized()) return;
+  JsonDocument d;
+  stats::historyJson(d.to<JsonObject>());
+  d["filterLimit"] = app::cfg().filterHours;
+  sendJson(200, d);
+}
+
+// {"hold":"none|temporary|permanent"} and/or {"away":true|false}
+void handleSchedule() {
+  if (!authorized()) return;
+  JsonDocument in;
+  if (!parseBody(in)) return;
+  if (!in["away"].isNull()) schedule::setAway(in["away"].as<bool>());
+  if (!in["hold"].isNull()) {
+    const String h = in["hold"].as<String>();
+    if (h == "none") schedule::setHold(schedule::Hold::None);
+    else if (h == "temporary") schedule::setHold(schedule::Hold::Temporary);
+    else if (h == "permanent") schedule::setHold(schedule::Hold::Permanent);
+    else return sendError(400, "hold must be none, temporary or permanent");
+  }
+  handleState();
+}
+
+void handleFilterReset() {
+  if (!authorized()) return;
+  stats::resetFilter();
+  handleState();
+}
+
+void handleUpdateCheck() {
+  if (!authorized()) return;
+  updater::requestCheck();
+  sendOk();
+}
+
+void handleUpdateInstall() {
+  if (!authorized()) return;
+  updater::requestInstall();
+  sendOk();
+}
+
 void handleNotFound() {
   // Captive portal: send phones/laptops on the setup hotspot to the UI.
   if (net::apActive()) {
@@ -355,6 +400,11 @@ void begin() {
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/api/factory-reset", HTTP_POST, handleFactoryReset);
   server.on("/api/matter/decommission", HTTP_POST, handleDecommission);
+  server.on("/api/history", HTTP_GET, handleHistory);
+  server.on("/api/schedule", HTTP_POST, handleSchedule);
+  server.on("/api/filter/reset", HTTP_POST, handleFilterReset);
+  server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
+  server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
   server.onNotFound(handleNotFound);
   server.begin();
 }

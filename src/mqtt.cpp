@@ -5,6 +5,8 @@
 #include <WiFi.h>
 
 #include "app.h"
+#include "schedule.h"
+#include "stats.h"
 #include "version.h"
 
 using thermo::Call;
@@ -57,6 +59,12 @@ String buildState() {
   else if (o.g) action = "fan";
   d["action"] = action;
   d["fault"] = c.sensorFault() ? "ON" : "OFF";
+  const float rh = app::humidity();
+  if (!isnan(rh)) d["humidity"] = roundf(rh);
+  d["preset"] = schedule::away() ? "away" : "none";
+  d["filter"] = stats::filterDue(app::cfg().filterHours) ? "ON" : "OFF";
+  d["longrun"] = c.longRunAlert() ? "ON" : "OFF";
+  d["freeze"] = c.freezeProtecting() ? "ON" : "OFF";
   String s;
   serializeJson(d, s);
   return s;
@@ -107,6 +115,13 @@ void sendDiscovery() {
     d["temperature_high_command_topic"] = t("set/cool");
     d["action_topic"] = stateTopic;
     d["action_template"] = "{{ value_json.action }}";
+    d["current_humidity_topic"] = stateTopic;
+    d["current_humidity_template"] = "{{ value_json.humidity | default(None) }}";
+    JsonArray presets = d["preset_modes"].to<JsonArray>();
+    presets.add("away");
+    d["preset_mode_state_topic"] = stateTopic;
+    d["preset_mode_value_template"] = "{{ value_json.preset }}";
+    d["preset_mode_command_topic"] = t("set/preset");
     d["temperature_unit"] = "C";  // HA converts to the user's unit
     d["precision"] = 0.1;
     d["temp_step"] = 0.5;
@@ -116,18 +131,40 @@ void sendDiscovery() {
     serializeJson(d, payload);
     client.publish((prefix + "/climate/" + devId + "/config").c_str(), payload.c_str(), true);
   }
-  {
+  struct Problem {
+    const char* key;
+    const char* name;
+  };
+  const Problem problems[] = {{"fault", "Sensor fault"},
+                              {"filter", "Filter change due"},
+                              {"longrun", "Long run (not reaching setpoint)"},
+                              {"freeze", "Freeze protection active"}};
+  for (const Problem& p : problems) {
     JsonDocument d;
-    d["name"] = "Sensor fault";
-    d["unique_id"] = devId + "_fault";
+    d["name"] = p.name;
+    d["unique_id"] = devId + "_" + p.key;
     d["device"] = dev;
     d["device_class"] = "problem";
     d["availability_topic"] = t("status");
     d["state_topic"] = stateTopic;
-    d["value_template"] = "{{ value_json.fault }}";
+    d["value_template"] = String("{{ value_json.") + p.key + " }}";
     String payload;
     serializeJson(d, payload);
-    client.publish((prefix + "/binary_sensor/" + devId + "_fault/config").c_str(), payload.c_str(), true);
+    client.publish((prefix + "/binary_sensor/" + devId + "_" + p.key + "/config").c_str(), payload.c_str(), true);
+  }
+  {
+    JsonDocument d;
+    d["name"] = "Humidity";
+    d["unique_id"] = devId + "_humidity";
+    d["device"] = dev;
+    d["device_class"] = "humidity";
+    d["unit_of_measurement"] = "%";
+    d["availability_topic"] = t("status");
+    d["state_topic"] = stateTopic;
+    d["value_template"] = "{{ value_json.humidity | default(None) }}";
+    String payload;
+    serializeJson(d, payload);
+    client.publish((prefix + "/sensor/" + devId + "_humidity/config").c_str(), payload.c_str(), true);
   }
   discoverySent = true;
 }
@@ -146,6 +183,8 @@ void onMessage(char* topicC, byte* payloadB, unsigned int len) {
     else if (p == "heat") app::setMode(Mode::Heat);
     else if (p == "heat_cool" || p == "auto") app::setMode(Mode::Auto);
     else if (p == "fan_only") app::setMode(Mode::FanOnly);
+  } else if (topic == t("set/preset")) {
+    schedule::setAway(p == "away");
   } else if (topic == t("set/fan")) {
     app::setFanAlwaysOn(p == "on");
   } else if (topic == t("set/target")) {
