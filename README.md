@@ -29,12 +29,15 @@ board in over USB and click Install. No toolchain needed.
 
 The version lives in the [VERSION](VERSION) file (semantic versioning,
 starting at 0.0.1). `scripts/version.py` stamps it and the git commit into the
-firmware; the serial `version` command prints it.
+firmware; it shows in the web UI (System tab), the serial `version` command,
+and the web flasher.
 
-To release: bump `VERSION`, add a line to [CHANGELOG.md](CHANGELOG.md), merge,
-then push a tag `vX.Y.Z` matching it. GitHub Actions then builds both variants,
-attaches the binaries to a GitHub release (a `-full.bin` for first installs and
-an `-ota.bin` for updates) and redeploys the web flasher.
+To release: **Actions → release → Run workflow** and pick `patch`, `minor` or
+`major` (`none` releases the current VERSION as is, for the first 0.0.1). The
+workflow bumps VERSION, runs the tests, builds both variants, commits and tags
+`vX.Y.Z`, publishes a GitHub release with `-full.bin` (first install) and
+`-ota.bin` (web UI update) files for each variant, and then runs the **pages**
+workflow to update the web flasher.
 
 One-time setup: in the repo's **Settings → Pages**, set **Source** to
 **GitHub Actions**.

@@ -1,0 +1,74 @@
+name: release
+
+# Manual: Actions tab -> release -> Run workflow -> pick patch / minor / major
+# ("none" releases the version already in VERSION, used for the very first release, 0.0.1).
+# Bumps VERSION, runs the tests, builds both firmware variants, commits and tags it, publishes a GitHub release with the firmware files,
+# and then starts the "pages" workflow to update the web flasher.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major, none]
+        default: patch
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only release from main
+        run: |
+          [ "${GITHUB_REF}" = "refs/heads/main" ] || { echo "Run this workflow on main"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio/libdeps
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+
+      - name: Bump version
+        id: ver
+        run: |
+          v="$(python scripts/bump_version.py '${{ inputs.bump }}')"
+          if git ls-remote --exit-code --tags origin "v$v" >/dev/null; then
+            echo "Tag v$v already exists. Pick patch, minor or major."; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - run: pio test -e native
+      - run: pio run -e esp32s3-matter -e esp32s3-standalone
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git diff --cached --quiet || git commit -m "Release v${{ steps.ver.outputs.version }}"
+          git tag "v${{ steps.ver.outputs.version }}"
+          git push origin HEAD:main "v${{ steps.ver.outputs.version }}"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.ver.outputs.version }}" dist/*.bin \
+            --title "v${{ steps.ver.outputs.version }}" --generate-notes
+
+      - name: Update web flasher
+        # Separate workflow, so a Pages problem can never fail the release itself.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
