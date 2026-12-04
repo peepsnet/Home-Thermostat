@@ -13,12 +13,48 @@ Wiring, parts list and safety notes: [docs/WIRING.md](docs/WIRING.md).
 
 ```
 platformio.ini              build environments
-src/config.h                pins, relay polarity, setpoints, timings  <- edit this
-src/main.cpp                relays, Matter glue, serial console, LED, button
+src/config.h                pins and relay polarity (build time)
+src/settings.*              user settings (web UI / touchscreen), stored in NVS
+src/main.cpp                relays, Matter glue, serial console, app:: API
+src/net.*                   Wi-Fi manager, setup hotspot, NTP
+src/web.*, src/web_ui.h     web UI + JSON API + OTA upload
+src/mqtt.*                  optional MQTT with Home Assistant discovery
+src/backlight.*             screen brightness schedule / light sensor
 src/sensor.*                non-blocking DS18B20 reader
 lib/ThermoCore/             control logic (no Arduino code; unit tested)
-test/test_core/             unit tests for the control logic
+site/                       web flasher page (GitHub Pages)
 ```
+
+## First setup
+
+1. Flash it with the web flasher (below).
+2. On first boot with no saved Wi-Fi, the thermostat opens a hotspot named
+   **Thermostat-XXXX** (password `thermostat`). Join it from a phone; the
+   setup page opens (or browse to `http://192.168.4.1`).
+3. On the **Wi-Fi** tab, scan, pick your network and save. It joins your
+   network and the hotspot turns off. Find its new address in your router,
+   on the serial console (`ip`), or (standalone build) at `http://thermostat.local`.
+4. On **Settings → Access**, set a web page password.
+
+Up to 5 networks can be saved; they are tried in order, and the hotspot comes
+back if none can be reached.
+
+## Web UI
+
+Home (mode, fan, setpoints), Wi-Fi (saved networks, scan), Settings (equipment,
+comfort gap, protection timers, brightness, clock, MQTT, access) and System
+(version, Matter pairing, firmware update, backup/restore, restart). The JSON
+API behind it is in `src/web.cpp` (`/api/state`, `/api/control`,
+`/api/settings`, `/api/wifi`, `/api/update`, ...).
+
+## Home Assistant
+
+* **Matter** (Matter build): add the thermostat in HA's Matter integration (or
+  Apple/Google Home) with the pairing code on the System tab.
+* **MQTT** (both builds, optional): enable it on Settings → Home Assistant. The
+  thermostat publishes HA discovery for a climate entity (off/cool/heat/auto/
+  fan-only, fan auto/on, heat and cool setpoints, current action) and a
+  sensor-fault binary sensor.
 
 ## Install with the web flasher
 
@@ -90,6 +126,8 @@ LED: blue = cooling, red = heating, cyan = fan, dim green = idle,
 blinking magenta = sensor fault.
 
 ## Serial console (115200 baud)
+
+Also: `ip`, `fan auto|on`, `wifi <ssid> <password>` (adds a network).
 
 ```
 status              current state
