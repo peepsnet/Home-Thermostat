@@ -220,6 +220,31 @@ void test_fan_only_mode() {
   TEST_ASSERT_FALSE(o.y);
 }
 
+void test_fan_always_on() {
+  Controller c(coolOnly());
+  c.setMode(Mode::Cool);
+  c.setFanAlwaysOn(true);
+  c.updateTemperature(22.0f, 10 * MIN);  // satisfied: no cooling
+  c.tick(0);
+  Outputs o = c.tick(10 * MIN);
+  TEST_ASSERT_TRUE(o.g);
+  TEST_ASSERT_FALSE(o.y);
+  c.setMode(Mode::Off);  // system off also stops a continuous fan
+  TEST_ASSERT_FALSE(c.tick(10 * MIN).g);
+}
+
+void test_apply_settings_keeps_running_call() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  Settings s = c.settings();
+  s.hysteresisC = 1.0f;
+  s.minOnMs = 10 * MIN;
+  c.applySettings(s);
+  c.updateTemperature(20.0f, t + 5 * MIN);
+  TEST_ASSERT_TRUE(c.tick(t + 5 * MIN).y);  // new 10 min run time applies
+  TEST_ASSERT_EQUAL(Call::Cool, c.call());
+}
+
 void test_millis_wraparound() {
   Controller c(coolOnly());
   c.setMode(Mode::Cool);
@@ -249,6 +274,8 @@ int main(int, char**) {
   RUN_TEST(test_electric_heat_runs_fan_with_overrun);
   RUN_TEST(test_setpoint_deadband_enforced);
   RUN_TEST(test_fan_only_mode);
+  RUN_TEST(test_fan_always_on);
+  RUN_TEST(test_apply_settings_keeps_running_call);
   RUN_TEST(test_millis_wraparound);
   return UNITY_END();
 }

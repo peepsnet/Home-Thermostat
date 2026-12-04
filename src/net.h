@@ -1,0 +1,34 @@
+// Wi-Fi manager: tries saved networks in order, falls back to a setup
+// hotspot ("Thermostat-XXXX") with a captive portal, keeps retrying, and
+// sets the clock from NTP. Never blocks loop() for more than a few ms.
+#pragma once
+
+#include <Arduino.h>
+
+#include "settings.h"
+
+namespace net {
+
+void begin(const AppConfig& cfg);
+void loop(uint32_t nowMs);
+
+// Saved networks or hostname changed: start over with the new list.
+void reconfigure(const AppConfig& cfg);
+
+// When Matter owns the Wi-Fi connection (commissioned, no saved networks),
+// the manager only watches and never starts the hotspot.
+void setExternallyManaged(bool on);
+
+bool connected();
+bool apActive();
+String apSsid();
+String ip();
+String ssid();
+int rssi();
+bool timeValid();
+
+// Async scan for the web UI. Returns true when results are ready, filling
+// `json` with [{ssid,rssi,secure}], else starts/continues a scan.
+bool scanResults(String& json);
+
+}  // namespace net

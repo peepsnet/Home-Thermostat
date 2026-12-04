@@ -53,7 +53,7 @@ bool TempSensor::poll(uint32_t nowMs, float& outC) {
       log_w("DS18B20 returned 85.0 C power-on value, ignoring");
       return false;
     }
-    outC = c + SENSOR_OFFSET_C;
+    outC = c;  // calibration offset is applied by the caller
     return true;
   }
 

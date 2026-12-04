@@ -11,6 +11,12 @@ void Controller::setMode(Mode m) {
   mode_ = m;
 }
 
+void Controller::applySettings(const Settings& s) {
+  s_ = s;
+  enforceSetpointOrder(true);
+  if (!s_.heatEnabled && (mode_ == Mode::Heat)) mode_ = Mode::Off;
+}
+
 void Controller::setCoolSetpoint(float c) {
   s_.coolSetpointC = c;
   enforceSetpointOrder(true);
@@ -113,7 +119,8 @@ Outputs Controller::tick(uint32_t nowMs) {
                         (lastCall_ == Call::Heat && s_.fanWithHeat)) &&
                        s_.fanOverrunMs > 0 &&
                        (uint32_t)(nowMs - callEndMs_) < s_.fanOverrunMs;
-  o.g = o.y || (o.w && s_.fanWithHeat) || mode_ == Mode::FanOnly || overrun;
+  o.g = o.y || (o.w && s_.fanWithHeat) || mode_ == Mode::FanOnly || overrun ||
+        (fanAlwaysOn_ && mode_ != Mode::Off);
 
   // Hard interlock: never call heat and cool at the same time.
   if (o.y && o.w) {
