@@ -1,4 +1,5 @@
-// ESP32-S3 thermostat: DS18B20 sensor, 24VAC relay outputs, optional Matter.
+// ESP32-S3 thermostat: DS18B20 sensor, 24VAC relay outputs, web UI, optional
+// Matter and MQTT (Home Assistant).
 //
 // Safety model
 //  * Relay pins are driven to their OFF level before being made outputs, so
@@ -10,16 +11,23 @@
 //    output off until good readings return.
 //  * Y and W are interlocked in software; the loop task watchdog resets the
 //    chip (relays drop) if loop() ever hangs.
-//  * Control runs locally. Losing Wi-Fi or Matter never stops it: the last
-//    mode and setpoints keep being followed.
+//  * Control runs locally. Losing Wi-Fi, Matter or MQTT never stops it: the
+//    last mode and setpoints keep being followed.
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <WiFi.h>
 
 #include "ThermoCore.h"
+#include "app.h"
+#include "backlight.h"
 #include "config.h"
+#include "mqtt.h"
+#include "net.h"
 #include "sensor.h"
+#include "settings.h"
 #include "version.h"
+#include "web.h"
 
 #ifndef USE_MATTER
 #define USE_MATTER 1
@@ -36,9 +44,12 @@ using thermo::Mode;
 using thermo::Outputs;
 
 static TempSensor sensor(PIN_ONEWIRE);
-static Preferences prefs;
-static Controller* ctl = nullptr;
+static Preferences prefs;  // "thermo": mode, setpoints, fan
+static AppConfig config;
+static Controller* ctlPtr = nullptr;
 static Outputs applied;  // what the relays are currently doing
+static bool maintenance = false;
+static uint32_t rebootAt = 0;
 
 static inline float c2f(float c) { return c * 9.0f / 5.0f + 32.0f; }
 static inline float f2c(float f) { return (f - 32.0f) * 5.0f / 9.0f; }
@@ -47,7 +58,7 @@ static inline float f2c(float f) { return (f - 32.0f) * 5.0f / 9.0f; }
 // Relays
 // ---------------------------------------------------------------------------
 static void writeRelay(uint8_t pin, bool on) {
-  digitalWrite(pin, (on != RELAY_ACTIVE_LOW) ? HIGH : LOW);
+  digitalWrite(pin, (on != (bool)RELAY_ACTIVE_LOW) ? HIGH : LOW);
 }
 
 static void relaysInit() {
@@ -68,27 +79,48 @@ static void applyOutputs(const Outputs& o) {
   if (!o.g) writeRelay(PIN_RELAY_G, false);
   if (o.g) writeRelay(PIN_RELAY_G, true);
   if (o.y && !o.w) writeRelay(PIN_RELAY_Y, true);
-  if (o.w && !o.y && HEAT_ENABLED) writeRelay(PIN_RELAY_W, true);
+  if (o.w && !o.y && config.heatEnabled) writeRelay(PIN_RELAY_W, true);
   Serial.printf("[relay] Y=%d G=%d W=%d\r\n", o.y, o.g, o.w);
   applied = o;
 }
 
 // ---------------------------------------------------------------------------
-// Persistence (used in both builds so settings survive a reboot even before
-// Matter is commissioned)
+// Controller settings from the app config
 // ---------------------------------------------------------------------------
-static void saveSettings() {
-  prefs.putUChar("mode", (uint8_t)ctl->mode());
-  prefs.putFloat("cool", ctl->coolSetpoint());
-  prefs.putFloat("heat", ctl->heatSetpoint());
+static thermo::Settings controllerSettings(float coolC, float heatC) {
+  thermo::Settings s;
+  s.coolSetpointC = coolC;
+  s.heatSetpointC = heatC;
+  s.hysteresisC = config.hysteresisC;
+  s.autoDeadbandC = config.deadbandC;
+  s.minOffMs = config.minOffS * 1000UL;
+  s.minOnMs = config.minOnS * 1000UL;
+  s.fanOverrunMs = config.fanOverrunS * 1000UL;
+  s.fanWithHeat = config.fanWithHeat;
+  s.heatEnabled = config.heatEnabled;
+  s.maxSensorAgeMs = SENSOR_MAX_AGE_MS;
+  s.minValidC = SENSOR_MIN_VALID_C;
+  s.maxValidC = SENSOR_MAX_VALID_C;
+  return s;
 }
 
-static void loadSettings() {
+// ---------------------------------------------------------------------------
+// Thermostat state persistence (mode, setpoints, fan)
+// ---------------------------------------------------------------------------
+static void saveState() {
+  prefs.putUChar("mode", (uint8_t)ctlPtr->mode());
+  prefs.putFloat("cool", ctlPtr->coolSetpoint());
+  prefs.putFloat("heat", ctlPtr->heatSetpoint());
+  prefs.putBool("fan", ctlPtr->fanAlwaysOn());
+}
+
+static void loadState() {
   uint8_t m = prefs.getUChar("mode", (uint8_t)Mode::Off);
   if (m > (uint8_t)Mode::FanOnly) m = (uint8_t)Mode::Off;
-  ctl->setHeatSetpoint(prefs.getFloat("heat", DEFAULT_HEAT_SETPOINT_C));
-  ctl->setCoolSetpoint(prefs.getFloat("cool", DEFAULT_COOL_SETPOINT_C));
-  ctl->setMode((Mode)m);
+  ctlPtr->setHeatSetpoint(prefs.getFloat("heat", DEFAULT_HEAT_SETPOINT_C));
+  ctlPtr->setCoolSetpoint(prefs.getFloat("cool", DEFAULT_COOL_SETPOINT_C));
+  ctlPtr->setFanAlwaysOn(prefs.getBool("fan", false));
+  ctlPtr->setMode((Mode)m);
 }
 
 // ---------------------------------------------------------------------------
@@ -117,18 +149,23 @@ static MatterThermostat::ThermostatMode_t toMatter(Mode m) {
   }
 }
 
+// The heat sequence is fixed when Matter starts, so changing "heat installed"
+// takes effect in Matter after a restart (the web UI says so).
+static bool matterHeat = false;
+
 static void matterPushSettings() {
-  if (!matterStat.setMode(toMatter(ctl->mode()))) {
-    Serial.printf("[matter] mode %s rejected\r\n", Controller::modeName(ctl->mode()));
+  if (!matterStat.setMode(toMatter(ctlPtr->mode()))) {
+    Serial.printf("[matter] mode %s rejected\r\n", Controller::modeName(ctlPtr->mode()));
   }
-  bool ok = HEAT_ENABLED
-                ? matterStat.setCoolingHeatingSetpoints(ctl->heatSetpoint(), ctl->coolSetpoint())
-                : matterStat.setCoolingSetpoint(ctl->coolSetpoint());
+  const bool ok = matterHeat
+                      ? matterStat.setCoolingHeatingSetpoints(ctlPtr->heatSetpoint(), ctlPtr->coolSetpoint())
+                      : matterStat.setCoolingSetpoint(ctlPtr->coolSetpoint());
   if (!ok) Serial.println("[matter] setpoint rejected");
 }
 
 static void matterSetup() {
-  if (HEAT_ENABLED) {
+  matterHeat = config.heatEnabled;
+  if (matterHeat) {
     matterStat.begin(MatterThermostat::THERMOSTAT_SEQ_OP_COOLING_HEATING,
                      MatterThermostat::THERMOSTAT_AUTO_MODE_ENABLED);
   } else {
@@ -136,8 +173,7 @@ static void matterSetup() {
                      MatterThermostat::THERMOSTAT_AUTO_MODE_DISABLED);
   }
   Matter.begin();
-  // Local settings (from flash) are the source of truth at boot.
-  matterPushSettings();
+  matterPushSettings();  // local settings (from flash) are the truth at boot
 
   if (!Matter.isDeviceCommissioned()) {
     Serial.println("[matter] Not commissioned. Add it in Apple Home / Google Home / Home Assistant:");
@@ -152,28 +188,32 @@ static void matterPoll(uint32_t now) {
   if (now - lastPoll < 500) return;
   lastPoll = now;
 
+  // With no saved networks of our own, Matter's commissioned Wi-Fi is the
+  // connection; don't let the Wi-Fi manager fight it with a hotspot.
+  net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
+
   bool changed = false;
   const Mode m = fromMatter(matterStat.getMode());
-  if (m != ctl->mode()) {
-    ctl->setMode(m);
+  if (m != ctlPtr->mode()) {
+    ctlPtr->setMode(m);
     changed = true;
   }
   const float cool = (float)matterStat.getCoolingSetpoint();
-  if (fabsf(cool - ctl->coolSetpoint()) > 0.01f) {
-    ctl->setCoolSetpoint(cool);
+  if (fabsf(cool - ctlPtr->coolSetpoint()) > 0.01f) {
+    ctlPtr->setCoolSetpoint(cool);
     changed = true;
   }
-  if (HEAT_ENABLED) {
+  if (matterHeat) {
     const float heat = (float)matterStat.getHeatingSetpoint();
-    if (fabsf(heat - ctl->heatSetpoint()) > 0.01f) {
-      ctl->setHeatSetpoint(heat);
+    if (fabsf(heat - ctlPtr->heatSetpoint()) > 0.01f) {
+      ctlPtr->setHeatSetpoint(heat);
       changed = true;
     }
   }
   if (changed) {
-    Serial.printf("[matter] mode=%s cool=%.1fF heat=%.1fF\r\n", Controller::modeName(ctl->mode()),
-                  c2f(ctl->coolSetpoint()), c2f(ctl->heatSetpoint()));
-    saveSettings();
+    Serial.printf("[matter] mode=%s cool=%.1fF heat=%.1fF\r\n", Controller::modeName(ctlPtr->mode()),
+                  c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()));
+    saveState();
   }
 }
 
@@ -188,17 +228,142 @@ static void matterReportTemperature(float c, uint32_t now) {
 }
 #endif  // USE_MATTER
 
-// Apply a local change (serial console) to the controller and, if present,
-// to Matter so phone apps stay in sync.
+// ---------------------------------------------------------------------------
+// app:: API shared by web, MQTT, touchscreen
+// ---------------------------------------------------------------------------
+namespace app {
+
+Controller& ctl() { return *ctlPtr; }
+AppConfig& cfg() { return config; }
+
 static void localChanged() {
-  saveSettings();
+  saveState();
 #if USE_MATTER
   matterPushSettings();
 #endif
 }
 
+void setMode(Mode m) {
+  ctlPtr->setMode(m);
+  localChanged();
+}
+void setCoolSetpointC(float c) {
+  if (c < 10 || c > 35) return;
+  ctlPtr->setCoolSetpoint(c);
+  localChanged();
+}
+void setHeatSetpointC(float c) {
+  if (c < 7 || c > 32) return;
+  ctlPtr->setHeatSetpoint(c);
+  localChanged();
+}
+void setFanAlwaysOn(bool on) {
+  ctlPtr->setFanAlwaysOn(on);
+  saveState();
+}
+
+bool configChanged() {
+  ctlPtr->applySettings(controllerSettings(ctlPtr->coolSetpoint(), ctlPtr->heatSetpoint()));
+  net::reconfigure(config);
+  mqtt::reconfigure(config);
+  localChanged();  // setpoints may have moved to respect a new deadband
+  return settings::save(config);
+}
+
+void enterMaintenance() {
+  maintenance = true;
+  applyOutputs(Outputs());
+}
+void exitMaintenance() { maintenance = false; }
+bool inMaintenance() { return maintenance; }
+
+uint8_t brightness() { return backlight::level(); }
+
+static const char* modeKey(Mode m) {
+  switch (m) {
+    case Mode::Cool: return "cool";
+    case Mode::Heat: return "heat";
+    case Mode::Auto: return "auto";
+    case Mode::FanOnly: return "fan";
+    default: return "off";
+  }
+}
+
+void stateJson(JsonObject o) {
+  const uint32_t now = millis();
+  Controller& c = *ctlPtr;
+  o["version"] = FW_VERSION;
+  o["variant"] = FW_VARIANT;
+  o["commit"] = FW_COMMIT;
+  o["hostname"] = config.hostname;
+  o["uptimeS"] = now / 1000;
+  if (net::timeValid()) {
+    struct tm tmv;
+    char buf[24];
+    if (getLocalTime(&tmv, 0) && strftime(buf, sizeof buf, "%a %I:%M %p", &tmv)) o["time"] = buf;
+  }
+  o["mode"] = modeKey(c.mode());
+  o["fanOn"] = c.fanAlwaysOn();
+  o["hasTemp"] = c.hasReading();
+  if (c.hasReading()) o["tempC"] = c.temperature();
+  o["fault"] = c.sensorFault();
+  o["call"] = Controller::callName(c.call());
+  o["y"] = applied.y;
+  o["g"] = applied.g;
+  o["w"] = applied.w;
+  o["coolC"] = c.coolSetpoint();
+  o["heatC"] = c.heatSetpoint();
+  o["deadbandC"] = config.deadbandC;
+  o["lockoutS"] = c.lockoutRemainingMs(now) / 1000;
+  o["heatEnabled"] = config.heatEnabled;
+  o["unitsF"] = config.unitsF;
+  o["maintenance"] = maintenance;
+
+  JsonObject w = o["wifi"].to<JsonObject>();
+  w["connected"] = net::connected();
+  w["ssid"] = net::ssid();
+  w["ip"] = net::ip();
+  w["rssi"] = net::rssi();
+  w["ap"] = net::apActive();
+  w["apSsid"] = net::apSsid();
+
+  JsonObject m = o["matter"].to<JsonObject>();
+  m["enabled"] = matterEnabled();
+  if (matterEnabled()) {
+    m["commissioned"] = matterCommissioned();
+    m["code"] = matterPairingCode();
+    m["qr"] = matterQrUrl();
+  }
+  JsonObject q = o["mqtt"].to<JsonObject>();
+  q["enabled"] = config.mqttEnabled;
+  q["connected"] = mqtt::connected();
+  JsonObject d = o["display"].to<JsonObject>();
+  d["brightness"] = backlight::level();
+  d["ambient"] = backlight::ambientPercent();
+}
+
+bool matterEnabled() { return USE_MATTER; }
+#if USE_MATTER
+bool matterCommissioned() { return Matter.isDeviceCommissioned(); }
+String matterPairingCode() { return Matter.getManualPairingCode(); }
+String matterQrUrl() { return Matter.getOnboardingQRCodeUrl(); }
+void matterDecommission() {
+  applyOutputs(Outputs());
+  Matter.decommission();
+}
+#else
+bool matterCommissioned() { return false; }
+String matterPairingCode() { return String(); }
+String matterQrUrl() { return String(); }
+void matterDecommission() {}
+#endif
+
+void requestReboot(uint32_t delayMs) { rebootAt = millis() + delayMs + 1; }
+
+}  // namespace app
+
 // ---------------------------------------------------------------------------
-// Status LED (on-board RGB)
+// Status LED (on-board RGB, boards without a display)
 // ---------------------------------------------------------------------------
 static void updateLed(uint32_t now) {
 #ifdef RGB_BUILTIN
@@ -206,7 +371,7 @@ static void updateLed(uint32_t now) {
   if (now - last < 250) return;
   last = now;
   const uint8_t b = 24;  // keep it dim
-  if (ctl->sensorFault()) {
+  if (ctlPtr->sensorFault()) {
     const bool on = (now / 500) % 2;
     rgbLedWrite(RGB_BUILTIN, on ? b : 0, 0, on ? b : 0);  // blinking magenta
   } else if (applied.y) {
@@ -239,8 +404,7 @@ static void pollButton(uint32_t now) {
     pressedAt = now;  // don't repeat while still held
 #if USE_MATTER
     Serial.println("[matter] Decommissioning (factory reset of pairing)...");
-    applyOutputs(Outputs());
-    Matter.decommission();
+    app::matterDecommission();
 #endif
   }
 }
@@ -249,12 +413,13 @@ static void pollButton(uint32_t now) {
 // Serial console
 // ---------------------------------------------------------------------------
 static void printStatus(uint32_t now) {
-  Serial.printf("[status] mode=%s call=%s temp=%s cool=%.1fF heat=%.1fF lockout=%lus fault=%d Y=%d G=%d W=%d\r\n",
-                Controller::modeName(ctl->mode()), Controller::callName(ctl->call()),
-                ctl->hasReading() ? String(c2f(ctl->temperature()), 1).c_str() : "--",
-                c2f(ctl->coolSetpoint()), c2f(ctl->heatSetpoint()),
-                (unsigned long)(ctl->lockoutRemainingMs(now) / 1000), ctl->sensorFault(), applied.y, applied.g,
-                applied.w);
+  Serial.printf("[status] mode=%s fan=%s call=%s temp=%s cool=%.1fF heat=%.1fF lockout=%lus fault=%d Y=%d G=%d W=%d ip=%s\r\n",
+                Controller::modeName(ctlPtr->mode()), ctlPtr->fanAlwaysOn() ? "on" : "auto",
+                Controller::callName(ctlPtr->call()),
+                ctlPtr->hasReading() ? String(c2f(ctlPtr->temperature()), 1).c_str() : "--",
+                c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()),
+                (unsigned long)(ctlPtr->lockoutRemainingMs(now) / 1000), ctlPtr->sensorFault(), applied.y,
+                applied.g, applied.w, net::ip().c_str());
 }
 
 // Temperatures default to Fahrenheit; add a trailing "c" for Celsius.
@@ -271,11 +436,13 @@ static bool parseTemp(String v, float& outC) {
 
 static void handleCommand(String line, uint32_t now) {
   line.trim();
-  line.toLowerCase();
   if (line.length() == 0) return;
   const int sp = line.indexOf(' ');
-  const String cmd = sp < 0 ? line : line.substring(0, sp);
-  const String arg = sp < 0 ? String() : line.substring(sp + 1);
+  String cmd = sp < 0 ? line : line.substring(0, sp);
+  cmd.toLowerCase();
+  const String arg = sp < 0 ? String() : line.substring(sp + 1);  // keeps case (SSIDs)
+  String argL = arg;
+  argL.toLowerCase();
 
   if (cmd == "status" || cmd == "s") {
     printStatus(now);
@@ -283,29 +450,45 @@ static void handleCommand(String line, uint32_t now) {
     Serial.printf("Home Thermostat %s (%s, %s)\r\n", FW_VERSION, FW_VARIANT, FW_COMMIT);
   } else if (cmd == "mode") {
     Mode m;
-    if (arg == "off") m = Mode::Off;
-    else if (arg == "cool") m = Mode::Cool;
-    else if (arg == "heat") m = Mode::Heat;
-    else if (arg == "auto") m = Mode::Auto;
-    else if (arg == "fan") m = Mode::FanOnly;
+    if (argL == "off") m = Mode::Off;
+    else if (argL == "cool") m = Mode::Cool;
+    else if (argL == "heat") m = Mode::Heat;
+    else if (argL == "auto") m = Mode::Auto;
+    else if (argL == "fan") m = Mode::FanOnly;
     else {
       Serial.println("usage: mode off|cool|heat|auto|fan");
       return;
     }
-    ctl->setMode(m);
-    if (ctl->mode() != m) Serial.println("heat is disabled in config.h (HEAT_ENABLED)");
-    localChanged();
+    app::setMode(m);
+    if (ctlPtr->mode() != m) Serial.println("heat is disabled in settings");
+    printStatus(now);
+  } else if (cmd == "fan") {
+    app::setFanAlwaysOn(argL == "on");
     printStatus(now);
   } else if (cmd == "cool" || cmd == "heat") {
     float c;
-    if (!parseTemp(arg, c)) {
+    if (!parseTemp(argL, c)) {
       Serial.println("usage: cool 76   (F)  or  cool 24.5c");
       return;
     }
-    if (cmd == "cool") ctl->setCoolSetpoint(c);
-    else ctl->setHeatSetpoint(c);
-    localChanged();
+    if (cmd == "cool") app::setCoolSetpointC(c);
+    else app::setHeatSetpointC(c);
     printStatus(now);
+  } else if (cmd == "wifi") {
+    // wifi <ssid> <password>   (quote-free; the last word is the password)
+    const int last = arg.lastIndexOf(' ');
+    String err;
+    const String ssid = last < 0 ? arg : arg.substring(0, last);
+    const String pass = last < 0 ? String() : arg.substring(last + 1);
+    if (settings::upsertWifi(config, ssid, &pass, err)) {
+      app::configChanged();
+      Serial.printf("Saved \"%s\"\r\n", ssid.c_str());
+    } else {
+      Serial.println(err);
+    }
+  } else if (cmd == "ip") {
+    Serial.printf("ip=%s ssid=%s hotspot=%s\r\n", net::ip().c_str(), net::ssid().c_str(),
+                  net::apActive() ? net::apSsid().c_str() : "off");
 #if USE_MATTER
   } else if (cmd == "pair") {
     Serial.printf("commissioned=%d connected=%d code=%s\r\n", Matter.isDeviceCommissioned(),
@@ -313,7 +496,7 @@ static void handleCommand(String line, uint32_t now) {
     Serial.printf("QR: %s\r\n", Matter.getOnboardingQRCodeUrl().c_str());
 #endif
   } else {
-    Serial.println("commands: status | version | mode off|cool|heat|auto|fan | cool <F> | heat <F> | pair");
+    Serial.println("commands: status | version | ip | mode off|cool|heat|auto|fan | fan auto|on | cool <F> | heat <F> | wifi <ssid> <password> | pair");
   }
 }
 
@@ -324,7 +507,7 @@ static void pollSerial(uint32_t now) {
     if (ch == '\r' || ch == '\n') {
       handleCommand(buf, now);
       buf = "";
-    } else if (buf.length() < 64) {
+    } else if (buf.length() < 128) {
       buf += ch;
     }
   }
@@ -338,29 +521,21 @@ void setup() {
   delay(200);
   Serial.printf("\r\nHome Thermostat %s (%s, %s) starting\r\n", FW_VERSION, FW_VARIANT, FW_COMMIT);
 
-  thermo::Settings s;
-  s.coolSetpointC = DEFAULT_COOL_SETPOINT_C;
-  s.heatSetpointC = DEFAULT_HEAT_SETPOINT_C;
-  s.hysteresisC = HYSTERESIS_C;
-  s.autoDeadbandC = AUTO_DEADBAND_C;
-  s.minOffMs = MIN_COMPRESSOR_OFF_MS;
-  s.minOnMs = MIN_COMPRESSOR_ON_MS;
-  s.fanOverrunMs = FAN_OVERRUN_MS;
-  s.fanWithHeat = FAN_WITH_HEAT;
-  s.heatEnabled = HEAT_ENABLED;
-  s.maxSensorAgeMs = SENSOR_MAX_AGE_MS;
-  s.minValidC = SENSOR_MIN_VALID_C;
-  s.maxValidC = SENSOR_MAX_VALID_C;
-  static Controller controller(s);
-  ctl = &controller;
+  settings::load(config);
+  static Controller controller(controllerSettings(DEFAULT_COOL_SETPOINT_C, DEFAULT_HEAT_SETPOINT_C));
+  ctlPtr = &controller;
 
   prefs.begin("thermo", false);
-  loadSettings();
+  loadState();
   sensor.begin();
+  backlight::begin();
 
+  net::begin(config);
 #if USE_MATTER
   matterSetup();
 #endif
+  web::begin();
+  mqtt::begin(config);
 
   printStatus(millis());
   Serial.println("Type 'help' for commands.");
@@ -372,7 +547,8 @@ void loop() {
 
   float c;
   if (sensor.poll(now, c)) {
-    ctl->updateTemperature(c, now);
+    c += config.sensorOffsetC;
+    ctlPtr->updateTemperature(c, now);
 #if USE_MATTER
     matterReportTemperature(c, now);
 #endif
@@ -382,12 +558,17 @@ void loop() {
   matterPoll(now);
 #endif
 
-  const bool wasFault = ctl->sensorFault();
-  applyOutputs(ctl->tick(now));
-  if (ctl->sensorFault() != wasFault) {
-    Serial.println(ctl->sensorFault() ? "[fault] sensor fault: all outputs off" : "[fault] sensor OK");
+  const bool wasFault = ctlPtr->sensorFault();
+  const Outputs o = ctlPtr->tick(now);
+  applyOutputs(maintenance ? Outputs() : o);
+  if (ctlPtr->sensorFault() != wasFault) {
+    Serial.println(ctlPtr->sensorFault() ? "[fault] sensor fault: all outputs off" : "[fault] sensor OK");
   }
 
+  net::loop(now);
+  web::loop();
+  mqtt::loop(now);
+  backlight::loop(now, config, net::timeValid());
   pollSerial(now);
   pollButton(now);
   updateLed(now);
@@ -397,5 +578,11 @@ void loop() {
     lastStatus = now;
     printStatus(now);
   }
-  delay(10);
+  if (rebootAt && (int32_t)(now - rebootAt) >= 0) {
+    applyOutputs(Outputs());
+    Serial.println("Restarting...");
+    Serial.flush();
+    ESP.restart();
+  }
+  delay(5);
 }

@@ -68,6 +68,14 @@ class Controller {
   void setMode(Mode m);
   Mode mode() const { return mode_; }
 
+  // Fan "On" (continuous) vs "Auto" (only with a heat/cool call).
+  void setFanAlwaysOn(bool on) { fanAlwaysOn_ = on; }
+  bool fanAlwaysOn() const { return fanAlwaysOn_; }
+
+  // Replace tuning (hysteresis, lockouts, deadband, ...) at runtime without
+  // losing the current call or timers. Setpoints in `s` are applied too.
+  void applySettings(const Settings& s);
+
   // Setpoints are clamped so heat <= cool - autoDeadband.
   void setCoolSetpoint(float c);
   void setHeatSetpoint(float c);
@@ -102,6 +110,7 @@ class Controller {
 
   Settings s_;
   Mode mode_ = Mode::Off;  // Safe default: do nothing until told to.
+  bool fanAlwaysOn_ = false;
   Call call_ = Call::None;
   Call lastCall_ = Call::None;
   Outputs out_;

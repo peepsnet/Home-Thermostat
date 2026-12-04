@@ -1,0 +1,249 @@
+#include "settings.h"
+
+#include <Preferences.h>
+
+namespace settings {
+
+static const char* NS = "cfg";
+static const char* KEY = "json";
+
+void toJson(const AppConfig& c, JsonObject o, bool secrets) {
+  o["heatEnabled"] = c.heatEnabled;
+  o["fanWithHeat"] = c.fanWithHeat;
+  o["hysteresisC"] = c.hysteresisC;
+  o["deadbandC"] = c.deadbandC;
+  o["sensorOffsetC"] = c.sensorOffsetC;
+  o["minOffS"] = c.minOffS;
+  o["minOnS"] = c.minOnS;
+  o["fanOverrunS"] = c.fanOverrunS;
+  o["unitsF"] = c.unitsF;
+
+  o["hostname"] = c.hostname;
+  JsonArray w = o["wifi"].to<JsonArray>();
+  for (const auto& n : c.wifi) {
+    JsonObject e = w.add<JsonObject>();
+    e["ssid"] = n.ssid;
+    if (secrets) e["pass"] = n.pass;
+    else e["hasPass"] = n.pass.length() > 0;
+  }
+  if (secrets) {
+    o["apPassword"] = c.apPassword;
+    o["adminPassword"] = c.adminPassword;
+    o["mqttPass"] = c.mqttPass;
+  } else {
+    o["hasAdminPassword"] = c.adminPassword.length() > 0;
+    o["hasMqttPass"] = c.mqttPass.length() > 0;
+  }
+  o["timezone"] = c.timezone;
+
+  o["dayBrightness"] = c.dayBrightness;
+  o["nightBrightness"] = c.nightBrightness;
+  o["dayStartMin"] = c.dayStartMin;
+  o["nightStartMin"] = c.nightStartMin;
+  o["lightSensor"] = c.lightSensor;
+  o["lightOffsetPct"] = c.lightOffsetPct;
+  o["minBrightness"] = c.minBrightness;
+
+  o["mqttEnabled"] = c.mqttEnabled;
+  o["mqttHost"] = c.mqttHost;
+  o["mqttPort"] = c.mqttPort;
+  o["mqttUser"] = c.mqttUser;
+  o["mqttBaseTopic"] = c.mqttBaseTopic;
+  o["mqttDiscoveryPrefix"] = c.mqttDiscoveryPrefix;
+}
+
+// --- validation helpers ----------------------------------------------------
+namespace {
+
+struct Ctx {
+  JsonObjectConst in;
+  String& err;
+  bool lenient;  // when loading from flash: skip bad keys instead of failing
+  bool ok = true;
+
+  bool fail(const char* key, const char* why) {
+    if (lenient) return false;
+    err = String(key) + ": " + why;
+    ok = false;
+    return false;
+  }
+  bool has(const char* k) const { return ok && !in[k].isNull(); }
+
+  void b(const char* k, bool& dst) {
+    if (!has(k)) return;
+    if (!in[k].is<bool>()) { fail(k, "must be true/false"); return; }
+    dst = in[k].as<bool>();
+  }
+  void f(const char* k, float& dst, float lo, float hi) {
+    if (!has(k)) return;
+    if (!in[k].is<float>()) { fail(k, "must be a number"); return; }
+    const float v = in[k].as<float>();
+    if (v < lo || v > hi) { fail(k, "out of range"); return; }
+    dst = v;
+  }
+  template <typename T>
+  void u(const char* k, T& dst, long lo, long hi) {
+    if (!has(k)) return;
+    if (!in[k].is<long>()) { fail(k, "must be a whole number"); return; }
+    const long v = in[k].as<long>();
+    if (v < lo || v > hi) { fail(k, "out of range"); return; }
+    dst = (T)v;
+  }
+  void s(const char* k, String& dst, size_t minLen, size_t maxLen) {
+    if (!has(k)) return;
+    if (!in[k].is<const char*>()) { fail(k, "must be text"); return; }
+    String v = in[k].as<String>();
+    v.trim();
+    if (v.length() < minLen || v.length() > maxLen) { fail(k, "wrong length"); return; }
+    dst = v;
+  }
+};
+
+bool validHostname(const String& h) {
+  if (h.isEmpty() || h.length() > 32) return false;
+  for (char ch : h) {
+    if (!isalnum((unsigned char)ch) && ch != '-') return false;
+  }
+  return true;
+}
+
+bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
+  AppConfig n = cfg;  // work on a copy so a failure changes nothing
+  Ctx c{in, err, lenient};
+
+  c.b("heatEnabled", n.heatEnabled);
+  c.b("fanWithHeat", n.fanWithHeat);
+  c.f("hysteresisC", n.hysteresisC, 0.25f, 1.5f);
+  c.f("deadbandC", n.deadbandC, 2.5f, 5.6f);  // 4.5-10 F; Matter needs >= 2.5 C
+  c.f("sensorOffsetC", n.sensorOffsetC, -5.0f, 5.0f);
+  c.u("minOffS", n.minOffS, 120, 900);
+  c.u("minOnS", n.minOnS, 60, 900);
+  c.u("fanOverrunS", n.fanOverrunS, 0, 300);
+  c.b("unitsF", n.unitsF);
+
+  if (c.has("hostname")) {
+    String h = in["hostname"].as<String>();
+    h.trim();
+    h.toLowerCase();
+    if (validHostname(h)) n.hostname = h;
+    else c.fail("hostname", "letters, digits and '-' only, max 32");
+  }
+  if (c.has("wifi")) {
+    if (!in["wifi"].is<JsonArrayConst>()) {
+      c.fail("wifi", "must be a list");
+    } else {
+      std::vector<WifiNetwork> list;
+      for (JsonObjectConst e : in["wifi"].as<JsonArrayConst>()) {
+        WifiNetwork w;
+        w.ssid = e["ssid"].as<String>();
+        w.pass = e["pass"].as<String>();
+        if (w.ssid.isEmpty() || w.ssid.length() > 32 || w.pass.length() > 63) continue;
+        if (list.size() < MAX_WIFI_NETWORKS) list.push_back(w);
+      }
+      n.wifi = list;
+    }
+  }
+  c.s("apPassword", n.apPassword, 8, 63);
+  c.s("adminPassword", n.adminPassword, 0, 63);
+  c.s("timezone", n.timezone, 3, 63);
+
+  c.u("dayBrightness", n.dayBrightness, 1, 100);
+  c.u("nightBrightness", n.nightBrightness, 1, 100);
+  c.u("dayStartMin", n.dayStartMin, 0, 1439);
+  c.u("nightStartMin", n.nightStartMin, 0, 1439);
+  c.b("lightSensor", n.lightSensor);
+  c.u("lightOffsetPct", n.lightOffsetPct, 0, 100);
+  c.u("minBrightness", n.minBrightness, 1, 100);
+
+  c.b("mqttEnabled", n.mqttEnabled);
+  c.s("mqttHost", n.mqttHost, 0, 63);
+  c.u("mqttPort", n.mqttPort, 1, 65535);
+  c.s("mqttUser", n.mqttUser, 0, 63);
+  c.s("mqttPass", n.mqttPass, 0, 63);
+  c.s("mqttBaseTopic", n.mqttBaseTopic, 1, 63);
+  c.s("mqttDiscoveryPrefix", n.mqttDiscoveryPrefix, 1, 63);
+
+  if (!c.ok) return false;
+  cfg = n;
+  return true;
+}
+
+}  // namespace
+
+bool merge(AppConfig& cfg, JsonObjectConst in, String& err) {
+  return mergeImpl(cfg, in, err, false);
+}
+
+void load(AppConfig& cfg) {
+  Preferences p;
+  p.begin(NS, true);
+  const String json = p.getString(KEY, "");
+  p.end();
+  if (json.isEmpty()) return;
+  JsonDocument doc;
+  if (deserializeJson(doc, json)) {
+    log_w("Stored config is corrupt, using defaults");
+    return;
+  }
+  String err;
+  mergeImpl(cfg, doc.as<JsonObjectConst>(), err, true);
+}
+
+bool save(const AppConfig& cfg) {
+  JsonDocument doc;
+  toJson(cfg, doc.to<JsonObject>(), true);
+  String json;
+  serializeJson(doc, json);
+  Preferences p;
+  p.begin(NS, false);
+  const bool ok = p.putString(KEY, json) == json.length();
+  p.end();
+  return ok;
+}
+
+void factoryReset() {
+  Preferences p;
+  p.begin(NS, false);
+  p.clear();
+  p.end();
+  p.begin("thermo", false);
+  p.clear();
+  p.end();
+}
+
+bool upsertWifi(AppConfig& cfg, const String& ssidIn, const String* pass, String& err) {
+  String ssid = ssidIn;
+  ssid.trim();
+  if (ssid.isEmpty() || ssid.length() > 32) {
+    err = "SSID must be 1-32 characters";
+    return false;
+  }
+  if (pass && pass->length() > 0 && (pass->length() < 8 || pass->length() > 63)) {
+    err = "Wi-Fi password must be 8-63 characters (or empty for an open network)";
+    return false;
+  }
+  for (auto& n : cfg.wifi) {
+    if (n.ssid == ssid) {
+      if (pass) n.pass = *pass;
+      return true;
+    }
+  }
+  if (cfg.wifi.size() >= MAX_WIFI_NETWORKS) {
+    err = "Up to 5 networks can be saved; delete one first";
+    return false;
+  }
+  cfg.wifi.push_back({ssid, pass ? *pass : String()});
+  return true;
+}
+
+bool removeWifi(AppConfig& cfg, const String& ssid) {
+  for (auto it = cfg.wifi.begin(); it != cfg.wifi.end(); ++it) {
+    if (it->ssid == ssid) {
+      cfg.wifi.erase(it);
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace settings

@@ -1,0 +1,208 @@
+#include "net.h"
+
+#include <ArduinoJson.h>
+#include <DNSServer.h>
+#include <WiFi.h>
+#include <esp_sntp.h>
+#include <time.h>
+
+#if !USE_MATTER
+#include <ESPmDNS.h>
+#endif
+
+namespace net {
+namespace {
+
+constexpr uint32_t ATTEMPT_MS = 15000;           // per network
+constexpr uint32_t RETRY_WITH_AP_MS = 120000;    // retry STA while hotspot is up
+constexpr uint32_t RETRY_NO_AP_MS = 30000;
+
+std::vector<WifiNetwork> nets;
+String hostname = "thermostat";
+String tz;
+String apName;
+String apPass = "thermostat";
+
+enum class State { Idle, Connecting, Connected, Waiting };
+State state = State::Idle;
+size_t netIdx = 0;
+uint32_t stateAt = 0;
+bool ap = false;
+bool external = false;
+bool ntpStarted = false;
+bool mdnsStarted = false;
+DNSServer dns;
+
+void startAp() {
+  if (ap || external) return;
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(apName.c_str(), apPass.c_str());
+  dns.setErrorReplyCode(DNSReplyCode::NoError);
+  dns.start(53, "*", WiFi.softAPIP());  // captive portal: every name -> us
+  ap = true;
+  Serial.printf("[wifi] Setup hotspot \"%s\" (password \"%s\") at http://%s\r\n", apName.c_str(),
+                apPass.c_str(), WiFi.softAPIP().toString().c_str());
+}
+
+void stopAp() {
+  if (!ap) return;
+  dns.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  ap = false;
+  Serial.println("[wifi] Setup hotspot off");
+}
+
+void attempt(uint32_t now) {
+  const WifiNetwork& n = nets[netIdx];
+  Serial.printf("[wifi] Connecting to \"%s\"...\r\n", n.ssid.c_str());
+  WiFi.begin(n.ssid.c_str(), n.pass.isEmpty() ? nullptr : n.pass.c_str());
+  state = State::Connecting;
+  stateAt = now;
+}
+
+void onConnected() {
+  state = State::Connected;
+  Serial.printf("[wifi] Connected to \"%s\", IP %s, RSSI %d\r\n", WiFi.SSID().c_str(),
+                WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  stopAp();
+  if (!ntpStarted) {
+    configTzTime(tz.c_str(), "pool.ntp.org", "time.nist.gov");
+    ntpStarted = true;
+  }
+#if !USE_MATTER
+  // Matter runs its own mDNS responder, so thermostat.local is only offered
+  // in the standalone build. Use the IP address with Matter.
+  if (!mdnsStarted && MDNS.begin(hostname.c_str())) {
+    MDNS.addService("http", "tcp", 80);
+    mdnsStarted = true;
+  }
+#endif
+}
+
+}  // namespace
+
+void begin(const AppConfig& cfg) {
+  uint8_t mac[6];
+  WiFi.macAddress(mac);
+  char buf[24];
+  snprintf(buf, sizeof buf, "Thermostat-%02X%02X", mac[4], mac[5]);
+  apName = buf;
+  WiFi.persistent(false);  // our list lives in settings, not the Wi-Fi NVS
+  WiFi.setAutoReconnect(true);
+  reconfigure(cfg);
+}
+
+void reconfigure(const AppConfig& cfg) {
+  nets = cfg.wifi;
+  hostname = cfg.hostname;
+  apPass = cfg.apPassword;
+  if (tz != cfg.timezone) {
+    tz = cfg.timezone;
+    if (ntpStarted) {
+      setenv("TZ", tz.c_str(), 1);
+      tzset();
+    }
+  }
+  WiFi.setHostname(hostname.c_str());
+  if (external) return;
+  if (WiFi.status() == WL_CONNECTED) {
+    // Stay on the current network if it is still in the list.
+    const String cur = WiFi.SSID();
+    for (const auto& n : nets) {
+      if (n.ssid == cur) {
+        state = State::Connected;
+        return;
+      }
+    }
+    WiFi.disconnect();
+  }
+  if (WiFi.getMode() == WIFI_MODE_NULL) WiFi.mode(WIFI_STA);
+  netIdx = 0;
+  state = nets.empty() ? State::Waiting : State::Idle;
+  stateAt = millis();
+  if (nets.empty()) startAp();
+}
+
+void setExternallyManaged(bool on) {
+  external = on;
+  if (on) stopAp();
+}
+
+void loop(uint32_t now) {
+  if (ap) dns.processNextRequest();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    if (state != State::Connected) onConnected();
+    return;
+  }
+  if (state == State::Connected) {
+    Serial.println("[wifi] Connection lost");
+    state = State::Waiting;
+    stateAt = now;
+    netIdx = 0;
+  }
+  if (external) return;
+
+  switch (state) {
+    case State::Idle:
+      if (!nets.empty()) attempt(now);
+      break;
+    case State::Connecting:
+      if (now - stateAt >= ATTEMPT_MS) {
+        WiFi.disconnect();
+        if (++netIdx >= nets.size()) {
+          netIdx = 0;
+          state = State::Waiting;
+          stateAt = now;
+          startAp();  // nothing worked: offer the setup hotspot
+        } else {
+          attempt(now);
+        }
+      }
+      break;
+    case State::Waiting: {
+      if (nets.empty()) break;
+      const uint32_t wait = ap ? RETRY_WITH_AP_MS : RETRY_NO_AP_MS;
+      // Don't hop channels while someone is using the setup hotspot.
+      if (now - stateAt >= wait && (!ap || WiFi.softAPgetStationNum() == 0)) attempt(now);
+      break;
+    }
+    case State::Connected:
+      break;
+  }
+}
+
+bool connected() { return WiFi.status() == WL_CONNECTED; }
+bool apActive() { return ap; }
+String apSsid() { return apName; }
+String ip() { return connected() ? WiFi.localIP().toString() : (ap ? WiFi.softAPIP().toString() : String()); }
+String ssid() { return connected() ? WiFi.SSID() : String(); }
+int rssi() { return connected() ? WiFi.RSSI() : 0; }
+
+bool timeValid() {
+  return time(nullptr) > 1700000000;  // after Nov 2023 = NTP has synced
+}
+
+bool scanResults(String& json) {
+  const int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING) return false;
+  if (n < 0) {
+    WiFi.scanNetworks(true);  // async
+    return false;
+  }
+  JsonDocument doc;
+  JsonArray arr = doc.to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    JsonObject e = arr.add<JsonObject>();
+    e["ssid"] = WiFi.SSID(i);
+    e["rssi"] = WiFi.RSSI(i);
+    e["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+  }
+  json.clear();
+  serializeJson(doc, json);
+  WiFi.scanDelete();
+  return true;
+}
+
+}  // namespace net
