@@ -1,0 +1,118 @@
+// ThermoCore: hardware-independent thermostat control logic.
+//
+// Pure C++ with no Arduino dependencies, so it can be unit tested on the host
+// (`pio test -e native`). Time is always passed in as a millisecond counter
+// (millis() on the device); unsigned subtraction keeps it correct across the
+// ~49 day wrap of a 32-bit counter.
+#pragma once
+
+#include <stdint.h>
+
+namespace thermo {
+
+enum class Mode : uint8_t { Off, Cool, Heat, Auto, FanOnly };
+
+// What the controller is currently asking the equipment to do.
+enum class Call : uint8_t { None, Cool, Heat };
+
+// Logical relay states. true = "close the contact" (connect R to that wire).
+struct Outputs {
+  bool y = false;  // compressor / cooling
+  bool g = false;  // indoor blower fan
+  bool w = false;  // heat
+};
+
+struct Settings {
+  // Setpoints in degrees Celsius.
+  float coolSetpointC = 24.5f;  // ~76 F
+  float heatSetpointC = 20.0f;  // ~68 F
+
+  // Switching differential: cooling starts at setpoint + hysteresis and stops
+  // at setpoint - hysteresis (mirror image for heat). 0.5 C ~= 0.9 F, so the
+  // total swing is about 1.8 F, similar to a typical wall thermostat.
+  float hysteresisC = 0.5f;
+
+  // Minimum gap between heat and cool setpoints in Auto mode.
+  float autoDeadbandC = 1.5f;
+
+  // Compressor protection. The minimum off time also applies right after
+  // boot, so a power blip or reboot loop can never short-cycle the compressor.
+  uint32_t minOffMs = 5UL * 60UL * 1000UL;  // 5 min
+  uint32_t minOnMs = 3UL * 60UL * 1000UL;   // 3 min
+  bool lockoutAppliesToHeat = false;  // true for a heat pump (heat = compressor)
+
+  // Keep the blower running briefly after cooling ends to pull the remaining
+  // cold off the evaporator coil (and after heat when fanWithHeat, to clear
+  // residual heat off electric strips). 0 disables.
+  uint32_t fanOverrunMs = 60UL * 1000UL;
+
+  // Gas furnaces run their own blower on a W call, so G is left off for heat.
+  // Electric heat (strips in an air handler) should set this true so the
+  // thermostat calls the blower together with W.
+  bool fanWithHeat = false;
+
+  // Whether a heat stage (W) is wired and allowed at all.
+  bool heatEnabled = false;
+
+  // Sensor fault detection: no valid reading for this long, or a reading
+  // outside [minValidC, maxValidC], shuts the equipment off.
+  uint32_t maxSensorAgeMs = 30UL * 1000UL;
+  float minValidC = -5.0f;
+  float maxValidC = 50.0f;
+};
+
+class Controller {
+ public:
+  explicit Controller(const Settings& s = Settings());
+
+  void setMode(Mode m);
+  Mode mode() const { return mode_; }
+
+  // Setpoints are clamped so heat <= cool - autoDeadband.
+  void setCoolSetpoint(float c);
+  void setHeatSetpoint(float c);
+  float coolSetpoint() const { return s_.coolSetpointC; }
+  float heatSetpoint() const { return s_.heatSetpointC; }
+
+  // Feed a fresh temperature reading (degrees C). Out-of-range values are
+  // treated as a sensor fault.
+  void updateTemperature(float c, uint32_t nowMs);
+
+  // Run the control step. Call often (e.g. every loop or once per second).
+  Outputs tick(uint32_t nowMs);
+
+  bool sensorFault() const { return fault_; }
+  bool hasReading() const { return haveReading_; }
+  float temperature() const { return tempC_; }
+  Call call() const { return call_; }
+  Outputs outputs() const { return out_; }
+
+  // Milliseconds left before the compressor may start again (0 = free).
+  uint32_t lockoutRemainingMs(uint32_t nowMs) const;
+
+  const Settings& settings() const { return s_; }
+
+  static const char* modeName(Mode m);
+  static const char* callName(Call c);
+
+ private:
+  Call desiredCall() const;
+  bool minOffSatisfied(Call target, uint32_t nowMs) const;
+  void enforceSetpointOrder(bool coolChanged);
+
+  Settings s_;
+  Mode mode_ = Mode::Off;  // Safe default: do nothing until told to.
+  Call call_ = Call::None;
+  Call lastCall_ = Call::None;
+  Outputs out_;
+
+  bool started_ = false;
+  bool haveReading_ = false;
+  bool fault_ = true;  // Faulted until the first good reading arrives.
+  float tempC_ = 0.0f;
+  uint32_t lastReadingMs_ = 0;
+  uint32_t callStartMs_ = 0;
+  uint32_t callEndMs_ = 0;
+};
+
+}  // namespace thermo

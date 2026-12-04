@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home Thermostat Flasher</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5b6470;
+      --accent: #1f6feb; --border: #d8dde3; --warn-bg: #fff6e0; --warn: #7a5200;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f1216; --card: #171b21; --text: #e6e9ed; --muted: #9aa4b0;
+        --accent: #4c94ff; --border: #2a313a; --warn-bg: #2b2412; --warn: #f0c36a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    .version { color: var(--muted); margin: 0 0 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; margin-bottom: 16px; }
+    .card h2 { font-size: 1.1rem; margin: 0 0 6px; }
+    .card p { margin: 0 0 14px; color: var(--muted); }
+    .warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 12px 14px;
+      font-size: .95rem; }
+    esp-web-install-button button, .btn { background: var(--accent); color: #fff; border: 0;
+      border-radius: 8px; padding: 10px 18px; font-size: 1rem; cursor: pointer; }
+    ol { padding-left: 20px; color: var(--muted); }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Home Thermostat</h1>
+  <p class="version" id="version">Loading version…</p>
+
+  <div class="card">
+    <h2>Matter firmware (recommended)</h2>
+    <p>Works with Apple Home, Google Home, Alexa and Home Assistant through Matter, plus the built-in web page.</p>
+    <esp-web-install-button manifest="manifest-matter.json">
+      <button slot="activate">Install Matter firmware</button>
+      <span slot="unsupported" class="warn">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="warn">Flashing needs a secure (https) page.</span>
+    </esp-web-install-button>
+  </div>
+
+  <div class="card">
+    <h2>Standalone firmware</h2>
+    <p>Same thermostat without Matter: web page, touchscreen and optional MQTT for Home Assistant.</p>
+    <esp-web-install-button manifest="manifest-standalone.json">
+      <button slot="activate">Install standalone firmware</button>
+      <span slot="unsupported" class="warn">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="warn">Flashing needs a secure (https) page.</span>
+    </esp-web-install-button>
+  </div>
+
+  <div class="card">
+    <h2>How to flash</h2>
+    <ol>
+      <li>Disconnect the thermostat from the HVAC wires first.</li>
+      <li>Plug the board into this computer with a USB-C data cable.</li>
+      <li>Click an install button and pick the board's serial port.</li>
+      <li>Choose <b>Erase</b> on a first install. Already installed? Update from the thermostat's own web page instead to keep your settings.</li>
+    </ol>
+    <p class="warn">An erase clears Wi-Fi, Matter pairing and all settings.</p>
+  </div>
+
+  <p class="version"><a href="https://github.com/peepsnet/Home-Thermostat/releases">Release notes and downloads</a></p>
+</main>
+<script>
+  fetch("version.json", { cache: "no-store" })
+    .then(r => r.json())
+    .then(v => {
+      document.getElementById("version").textContent =
+        `Version ${v.version} · build ${v.commit} · ${v.built}`;
+    })
+    .catch(() => { document.getElementById("version").textContent = ""; });
+</script>
+</body>
+</html>

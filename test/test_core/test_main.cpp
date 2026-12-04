@@ -1,0 +1,254 @@
+// Host-side tests for the control logic: `pio test -e native`
+#include <unity.h>
+
+#include "ThermoCore.h"
+
+using namespace thermo;
+
+static const uint32_t MIN = 60UL * 1000UL;
+
+static Settings coolOnly() {
+  Settings s;
+  s.coolSetpointC = 24.0f;
+  s.heatSetpointC = 20.0f;
+  s.hysteresisC = 0.5f;
+  s.minOffMs = 5 * MIN;
+  s.minOnMs = 3 * MIN;
+  s.fanOverrunMs = 1 * MIN;
+  s.maxSensorAgeMs = 30 * 1000;
+  return s;
+}
+
+void setUp() {}
+void tearDown() {}
+
+void test_boots_off_with_everything_open() {
+  Controller c(coolOnly());
+  Outputs o = c.tick(0);
+  TEST_ASSERT_FALSE(o.y);
+  TEST_ASSERT_FALSE(o.g);
+  TEST_ASSERT_FALSE(o.w);
+  TEST_ASSERT_TRUE(c.sensorFault());  // no reading yet
+  TEST_ASSERT_EQUAL(Mode::Off, c.mode());
+}
+
+void test_boot_lockout_then_cools() {
+  Controller c(coolOnly());
+  c.setMode(Mode::Cool);
+  c.updateTemperature(27.0f, 0);
+  TEST_ASSERT_FALSE(c.tick(0).y);  // boot counts as "just stopped"
+  for (uint32_t t = 0; t < 5 * MIN; t += 1000) {
+    c.updateTemperature(27.0f, t);
+    TEST_ASSERT_FALSE(c.tick(t).y);
+  }
+  c.updateTemperature(27.0f, 5 * MIN);
+  Outputs o = c.tick(5 * MIN);
+  TEST_ASSERT_TRUE(o.y);
+  TEST_ASSERT_TRUE(o.g);
+  TEST_ASSERT_FALSE(o.w);
+}
+
+static Controller runningCooler(uint32_t& t) {
+  Controller c(coolOnly());
+  c.setMode(Mode::Cool);
+  t = 5 * MIN;
+  c.tick(0);
+  c.updateTemperature(26.0f, t);
+  c.tick(t);
+  TEST_ASSERT_TRUE(c.outputs().y);
+  return c;
+}
+
+void test_hysteresis_band() {
+  Controller c(coolOnly());
+  c.setMode(Mode::Cool);
+  uint32_t t = 10 * MIN;
+  c.tick(0);
+  c.updateTemperature(24.4f, t);  // below setpoint + 0.5: no start
+  TEST_ASSERT_FALSE(c.tick(t).y);
+  c.updateTemperature(24.5f, t);  // at setpoint + 0.5: start
+  TEST_ASSERT_TRUE(c.tick(t).y);
+  t += 10 * MIN;
+  c.updateTemperature(23.6f, t);  // still above setpoint - 0.5: keep running
+  TEST_ASSERT_TRUE(c.tick(t).y);
+  c.updateTemperature(23.5f, t);  // reached setpoint - 0.5: stop
+  TEST_ASSERT_FALSE(c.tick(t).y);
+}
+
+void test_min_on_time() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  const uint32_t start = t;
+  t += MIN;
+  c.updateTemperature(20.0f, t);  // satisfied quickly
+  TEST_ASSERT_TRUE(c.tick(t).y);  // but must run 3 min
+  t = start + 3 * MIN;
+  c.updateTemperature(20.0f, t);
+  TEST_ASSERT_FALSE(c.tick(t).y);
+}
+
+void test_min_off_time_after_cycle() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  t += 3 * MIN;
+  c.updateTemperature(20.0f, t);
+  c.tick(t);
+  const uint32_t stop = t;
+  c.updateTemperature(30.0f, stop + MIN);
+  TEST_ASSERT_FALSE(c.tick(stop + MIN).y);
+  c.updateTemperature(30.0f, stop + 5 * MIN - 1);
+  TEST_ASSERT_FALSE(c.tick(stop + 5 * MIN - 1).y);
+  c.updateTemperature(30.0f, stop + 5 * MIN);
+  TEST_ASSERT_TRUE(c.tick(stop + 5 * MIN).y);
+}
+
+void test_fan_overrun() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  t += 3 * MIN;
+  c.updateTemperature(20.0f, t);
+  Outputs o = c.tick(t);
+  TEST_ASSERT_FALSE(o.y);
+  TEST_ASSERT_TRUE(o.g);  // overrun
+  c.updateTemperature(20.0f, t + MIN);
+  TEST_ASSERT_FALSE(c.tick(t + MIN).g);
+}
+
+void test_mode_off_stops_immediately() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  c.setMode(Mode::Off);
+  t += 1000;  // well inside min on time
+  c.updateTemperature(26.0f, t);
+  TEST_ASSERT_FALSE(c.tick(t).y);
+}
+
+void test_stale_sensor_shuts_off() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  const uint32_t last = t;
+  TEST_ASSERT_TRUE(c.tick(last + 30 * 1000).y);  // exactly at limit: ok
+  Outputs o = c.tick(last + 30 * 1000 + 1);
+  TEST_ASSERT_TRUE(c.sensorFault());
+  TEST_ASSERT_FALSE(o.y);
+  TEST_ASSERT_FALSE(o.g);  // no overrun on fault
+}
+
+void test_out_of_range_reading_is_fault() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  c.updateTemperature(85.0f, t + 1000);  // classic DS18B20 power-on value
+  TEST_ASSERT_FALSE(c.tick(t + 1000).y);
+  TEST_ASSERT_TRUE(c.sensorFault());
+  c.updateTemperature(-127.0f, t + 2000);  // disconnected value
+  c.tick(t + 2000);
+  TEST_ASSERT_TRUE(c.sensorFault());
+}
+
+void test_heat_disabled_by_default() {
+  Controller c(coolOnly());
+  c.setMode(Mode::Heat);
+  TEST_ASSERT_EQUAL(Mode::Off, c.mode());
+  c.setMode(Mode::Auto);
+  c.updateTemperature(10.0f, 10 * MIN);
+  c.tick(0);
+  TEST_ASSERT_FALSE(c.tick(10 * MIN).w);
+}
+
+void test_auto_mode_heat_and_cool_never_together() {
+  Settings s = coolOnly();
+  s.heatEnabled = true;
+  Controller c(s);
+  c.setMode(Mode::Auto);
+  c.tick(0);
+  uint32_t t = 10 * MIN;
+  c.updateTemperature(18.0f, t);
+  Outputs o = c.tick(t);
+  TEST_ASSERT_TRUE(o.w);
+  TEST_ASSERT_FALSE(o.y);
+  TEST_ASSERT_FALSE(o.g);  // furnace runs its own blower
+  // Temperature swings hot: heat ends after min on, then cool waits for lockout.
+  t += 3 * MIN;
+  c.updateTemperature(30.0f, t);
+  o = c.tick(t);
+  TEST_ASSERT_FALSE(o.w);
+  TEST_ASSERT_FALSE(o.y);
+  t += 5 * MIN;
+  c.updateTemperature(30.0f, t);
+  o = c.tick(t);
+  TEST_ASSERT_TRUE(o.y);
+  TEST_ASSERT_FALSE(o.w);
+}
+
+void test_electric_heat_runs_fan_with_overrun() {
+  Settings s = coolOnly();
+  s.heatEnabled = true;
+  s.fanWithHeat = true;
+  Controller c(s);
+  c.setMode(Mode::Heat);
+  c.tick(0);
+  uint32_t t = MIN;  // heat is not compressor-locked
+  c.updateTemperature(18.0f, t);
+  Outputs o = c.tick(t);
+  TEST_ASSERT_TRUE(o.w);
+  TEST_ASSERT_TRUE(o.g);
+  TEST_ASSERT_FALSE(o.y);
+  t += 3 * MIN;
+  c.updateTemperature(21.0f, t);
+  o = c.tick(t);
+  TEST_ASSERT_FALSE(o.w);
+  TEST_ASSERT_TRUE(o.g);  // overrun clears heat off the strips
+  c.updateTemperature(21.0f, t + MIN);
+  TEST_ASSERT_FALSE(c.tick(t + MIN).g);
+}
+
+void test_setpoint_deadband_enforced() {
+  Settings s = coolOnly();
+  s.heatEnabled = true;
+  Controller c(s);
+  c.setHeatSetpoint(24.0f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 25.5f, c.coolSetpoint());
+  c.setCoolSetpoint(21.0f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 19.5f, c.heatSetpoint());
+}
+
+void test_fan_only_mode() {
+  Controller c(coolOnly());
+  c.setMode(Mode::FanOnly);
+  Outputs o = c.tick(0);  // works even with no sensor
+  TEST_ASSERT_TRUE(o.g);
+  TEST_ASSERT_FALSE(o.y);
+}
+
+void test_millis_wraparound() {
+  Controller c(coolOnly());
+  c.setMode(Mode::Cool);
+  const uint32_t boot = 0xFFFFFFFFUL - 2 * MIN;  // wraps during lockout
+  c.tick(boot);
+  uint32_t t = boot + 4 * MIN;  // wrapped
+  c.updateTemperature(27.0f, t);
+  TEST_ASSERT_FALSE(c.tick(t).y);
+  t = boot + 5 * MIN;
+  c.updateTemperature(27.0f, t);
+  TEST_ASSERT_TRUE(c.tick(t).y);
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_boots_off_with_everything_open);
+  RUN_TEST(test_boot_lockout_then_cools);
+  RUN_TEST(test_hysteresis_band);
+  RUN_TEST(test_min_on_time);
+  RUN_TEST(test_min_off_time_after_cycle);
+  RUN_TEST(test_fan_overrun);
+  RUN_TEST(test_mode_off_stops_immediately);
+  RUN_TEST(test_stale_sensor_shuts_off);
+  RUN_TEST(test_out_of_range_reading_is_fault);
+  RUN_TEST(test_heat_disabled_by_default);
+  RUN_TEST(test_auto_mode_heat_and_cool_never_together);
+  RUN_TEST(test_electric_heat_runs_fan_with_overrun);
+  RUN_TEST(test_setpoint_deadband_enforced);
+  RUN_TEST(test_fan_only_mode);
+  RUN_TEST(test_millis_wraparound);
+  return UNITY_END();
+}

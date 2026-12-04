@@ -1,0 +1,120 @@
+# Wiring, parts and safety
+
+> **Before you touch the thermostat wires:** turn off power to the furnace/air
+> handler at its service switch or breaker. Shorting R to C (or to Y/G/W
+> through a wrong connection) can blow the 3-5 A fuse on the HVAC control board
+> or damage the 24 VAC transformer.
+
+## How a 24 VAC thermostat works
+
+A conventional thermostat is just a set of switches. The HVAC control board
+supplies 24 VAC on **R**. Connecting R to another terminal turns that function on:
+
+| Terminal | Typical colour | Closes R to... | Function |
+|---|---|---|---|
+| R (Rc/Rh) | red | (source) | 24 VAC hot from the transformer |
+| C | blue/black | (return) | 24 VAC common. Needed to power the ESP32 |
+| Y (Y1) | yellow | R→Y | Compressor / outdoor condenser (cooling) |
+| G | green | R→G | Indoor blower fan |
+| W (W1) | white | R→W | Heat (furnace or heat strips) |
+| O/B | orange/blue | R→O/B | Heat pump reversing valve (not supported yet) |
+
+The firmware never connects anything to C, and never puts the ESP32's own
+supply on any HVAC terminal. The relays act as **dry contacts**: one side of
+each relay contact goes to R, the other to Y, G or W.
+
+## Your system
+
+Single-stage A/C (condenser on Y) and electric heat strips in the air handler
+(W), with a C wire. That is the classic 5-wire setup: **R, C, Y, G, W**. The
+firmware is configured for it in `src/config.h` (`HEAT_ENABLED = true`,
+`FAN_WITH_HEAT = true`).
+
+* Cooling call: R→Y and R→G.
+* Heat call: R→W and R→G. Most electric air handlers start their own blower on
+  W through a sequencer, but also calling G guarantees airflow over the strips,
+  which is what Honeywell does in its "electric heat" setting.
+* After either call the blower runs 60 s more.
+
+Label each wire as you take it off the old thermostat's sub-base (R, C, Y, G,
+W). If you find a wire on a terminal not in that list (O/B, W2, Y2, Aux, E),
+stop and tell me before wiring, since this firmware doesn't drive those.
+
+## Block diagram
+
+```
+HVAC board R ──┬──► 24VAC→5V converter "AC in"
+               ├──► relay K1 COM      K1 NO ──► HVAC board Y   (coil driven by GPIO4)
+               ├──► relay K2 COM      K2 NO ──► HVAC board G   (coil driven by GPIO5)
+               └──► relay K3 COM      K3 NO ──► HVAC board W   (GPIO6, electric heat)
+HVAC board C ─────► 24VAC→5V converter "AC in" (other terminal)
+
+Converter 5V+ ──► ESP32 5V/VIN pin and relay module VCC/JD-VCC
+Converter 5V- ──► ESP32 GND and relay module GND
+DS18B20: VDD ─ 3V3, GND ─ GND, DQ ─ GPIO15, 4.7 kΩ from DQ to 3V3
+```
+
+Use the relays' **NO** (normally open) contacts, never NC, so a dead or
+unpowered controller leaves the HVAC off.
+
+## Pin map (ESP32-S3-DevKitC-1)
+
+| Function | GPIO | Notes |
+|---|---|---|
+| Relay Y (cool) | 4 | |
+| Relay G (fan) | 5 | |
+| Relay W (electric heat) | 6 | Energised together with G |
+| Relay O/B | 7 | Reserved, driven off |
+| DS18B20 data | 15 | 4.7 kΩ pull-up to 3V3 |
+| Button | 0 | On-board BOOT. Hold 5 s to clear Matter pairing |
+| Status LED | 48 | On-board RGB (38 on some board revisions) |
+
+Avoided on purpose: strapping pins 0/3/45/46 for outputs, USB 19/20, and
+26-37 (flash/PSRAM on N8R8 and N16R8 modules).
+
+## Bill of materials
+
+| Qty | Part | Notes |
+|---|---|---|
+| 1 | ESP32-S3 dev board (the one you bought) | Check flash size printed on the module (N8R2, N16R8...) and adjust `platformio.ini` |
+| 1 | 24 VAC → 5 VDC converter, ≥ 500 mA, **isolated** | Wi-Fi peaks ~350 mA plus relays. Search "24VAC to 5V DC buck module" or a small 24 VAC→5 V isolated AC-DC module. A bridge rectifier + cap + 5 V buck works too, but is not isolated. |
+| 1 | 3-4 channel relay module, 3.3 V-logic compatible, **optocoupled** | Or Omron G3MB/AQH-style SSRs rated for 24 **VAC** (DC-only SSRs will not switch AC). See below. |
+| 1-2 | DS18B20 (TO-92 or waterproof probe) | One is enough; firmware uses the first found |
+| 1 | 4.7 kΩ resistor | 1-Wire pull-up |
+| 1 | Small enclosure + 5-terminal block (R, C, Y, G, W) | Mount the sensor away from the ESP32/regulator heat; they will read 1-3 °F high otherwise |
+| - | 18 AWG thermostat wire, ferrules | |
+
+### Relay module cautions
+
+* **Logic level.** Many "5 V relay modules" want 5 V on IN and will not switch
+  reliably from a 3.3 V GPIO, or will switch on when the GPIO floats. Pick a
+  module that states 3.3 V trigger, or one with a separate JD-VCC jumper and an
+  optocoupler. Set `RELAY_ACTIVE_LOW` in `src/config.h` to match.
+* **Boot/flash behaviour.** During reset and flashing the GPIOs float. Check
+  with a meter that your relays stay **off** while you press the board's RESET
+  button and while you upload. Active-low opto modules usually do (their input
+  is pulled up); for active-high drivers add a 10 kΩ pull-down from each IN to
+  GND.
+* **Isolation.** Keep the 24 VAC wiring on one side of the board and the ESP32
+  on the other. The relay contacts are rated far above 24 VAC; the concern is
+  stray wires touching the 3.3 V logic. Never tie ESP32 GND to HVAC C unless the
+  5 V supply is designed for it (non-isolated supplies already do this, which is
+  fine but means the ESP32 is referenced to C).
+* **Coil power.** Feed relay coils from the 5 V rail, not 3V3. With a JD-VCC
+  module, remove the jumper and supply JD-VCC from 5 V for real isolation.
+* **C wire.** You have one, which is what powers the 5 V converter. Measure
+  about 24-28 VAC between R and C before connecting the converter.
+
+## First power-up checklist
+
+1. Flash the board over USB **before** connecting it to the HVAC.
+2. On the bench, with only USB power, open the serial monitor and confirm the
+   temperature reading and that `mode cool` with the room above setpoint clicks
+   relay Y on only after the 5-minute boot lockout.
+3. Unplug USB, connect R/C to the 5 V converter, verify 5 V with a meter, then
+   connect the board.
+4. Connect Y, G and W. Restore HVAC power. Test `mode fan` first, then
+   `mode cool` (wait out the 5-minute lockout), then `mode heat` with the
+   heat setpoint above room temperature (`heat 80`) and check that warm air
+   comes out within a minute or two.
+5. Keep the old thermostat; it is the fastest way back if anything is off.
