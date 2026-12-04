@@ -1,0 +1,144 @@
+name: Build
+
+# Every push and pull request: run the control-logic tests and build both
+# firmware variants.
+# Tags named v* (e.g. v0.0.1): also publish a GitHub release with the
+# binaries and deploy the web flasher to GitHub Pages.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        variant: [matter, standalone]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO and esptool
+        run: pip install platformio "esptool==4.8.1"
+
+      - name: Check tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="$(cat VERSION)"
+          if [ "v$v" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match VERSION file ($v)" >&2
+            exit 1
+          fi
+
+      - name: Unit tests
+        if: matrix.variant == 'matter'
+        run: pio test -e native
+
+      - name: Build firmware
+        run: pio run -e esp32s3-${{ matrix.variant }}
+
+      - name: Package binaries
+        run: |
+          set -euo pipefail
+          v="$(cat VERSION)"
+          b=".pio/build/esp32s3-${{ matrix.variant }}"
+          boot_app0="$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)"
+          mkdir -p dist
+          # Full image for a first install (web flasher / esptool at 0x0).
+          python -m esptool --chip esp32s3 merge_bin \
+            -o "dist/home-thermostat-${{ matrix.variant }}-$v-full.bin" \
+            --flash_mode keep --flash_freq keep --flash_size keep \
+            0x0 "$b/bootloader.bin" \
+            0x8000 "$b/partitions.bin" \
+            0xe000 "$boot_app0" \
+            0x10000 "$b/firmware.bin"
+          # App-only image for OTA updates from the web UI.
+          cp "$b/firmware.bin" "dist/home-thermostat-${{ matrix.variant }}-$v-ota.bin"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.variant }}
+          path: dist/*.bin
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/*.bin \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Home Thermostat ${GITHUB_REF_NAME}" \
+            --generate-notes
+
+  pages:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Assemble web flasher
+        run: |
+          set -euo pipefail
+          v="$(cat VERSION)"
+          mkdir -p site/firmware
+          cp web-flasher/index.html site/
+          for variant in matter standalone; do
+            cp "dist/home-thermostat-$variant-$v-full.bin" "site/firmware/$variant.bin"
+            cat > "site/manifest-$variant.json" <<EOF
+          {
+            "name": "Home Thermostat ($variant)",
+            "version": "$v",
+            "new_install_prompt_erase": true,
+            "builds": [
+              { "chipFamily": "ESP32-S3", "parts": [ { "path": "firmware/$variant.bin", "offset": 0 } ] }
+            ]
+          }
+          EOF
+          done
+          printf '{ "version": "%s", "commit": "%s", "built": "%s" }\n' \
+            "$v" "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%dT%H:%MZ)" > site/version.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
