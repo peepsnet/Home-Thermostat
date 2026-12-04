@@ -118,3 +118,18 @@ Avoided on purpose: strapping pins 0/3/45/46 for outputs, USB 19/20, and
    heat setpoint above room temperature (`heat 80`) and check that warm air
    comes out within a minute or two.
 5. Keep the old thermostat; it is the fastest way back if anything is off.
+
+## Touchscreen build (`esp32s3-touch28`)
+
+This build adds an on-screen thermostat (LVGL) for a 2.8" 240x320 SPI panel
+with capacitive touch. The display, touch and relay pins are build flags in
+the `[env:esp32s3-touch28]` section of `platformio.ini`.
+
+**The pins there are a placeholder** (bare ST7789 panel on the S3's SPI2
+pins 10-14, FT6336 touch on the shared I2C bus 8/9) until the real board is
+in hand. Ready-made boards wire the screen internally, so their pin list and
+the free pins left for the relays and DS18B20 come from that board's
+schematic. Changing boards means editing only that env.
+
+Supported out of the box: ST7789 or ILI9341 panels (`DISP_PANEL`), FT6336 or
+CST816 touch (`TOUCH_CHIP`). Touch shares the I2C bus with the optional SHT31.

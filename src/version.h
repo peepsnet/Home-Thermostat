@@ -9,7 +9,9 @@
 #define FW_COMMIT "unknown"
 #endif
 
-#if USE_MATTER
+#if USE_GUI
+#define FW_VARIANT "touch28"  // Matter + touchscreen
+#elif USE_MATTER
 #define FW_VARIANT "matter"
 #else
 #define FW_VARIANT "standalone"

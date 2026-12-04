@@ -1,0 +1,873 @@
+// Touchscreen GUI. See gui.h.
+//
+// Screens (240x320 portrait):
+//   Home      room temperature, humidity, what the system is doing, heat and
+//             cool setpoints with -/+, mode, fan, Away and a settings button.
+//   Settings  schedule on/off, hold, units, day/night brightness, Wi-Fi,
+//             Matter pairing, version/IP, restart.
+//   Wi-Fi     saved networks (tap to delete), scan and add with a keyboard.
+//   Matter    pairing QR code and manual code.
+#if USE_GUI
+
+#include "gui.h"
+
+#include <ArduinoJson.h>
+#include <Wire.h>
+#include <lvgl.h>
+
+#include "app.h"
+#include "backlight.h"
+#include "board_display.h"
+#include "config.h"
+#include "net.h"
+#include "schedule.h"
+#include "settings.h"
+#include "stats.h"
+#include "version.h"
+
+using thermo::Mode;
+
+namespace gui {
+namespace {
+
+LGFX tft;
+lv_display_t* disp = nullptr;
+uint8_t* drawBuf = nullptr;
+constexpr int BUF_LINES = 40;
+
+// Colours
+constexpr uint32_t C_BG = 0x101418, C_CARD = 0x1E252C, C_TEXT = 0xE8ECEF, C_DIM = 0x8A949E;
+constexpr uint32_t C_COOL = 0x3B9BFF, C_HEAT = 0xFF7A3B, C_OK = 0x2ED39A, C_WARN = 0xFFB300, C_BAD = 0xFF5252;
+
+constexpr float MIN_C = 7.0f, MAX_C = 35.0f;
+constexpr uint32_t COMMIT_MS = 1200;      // setpoint taps are collected, then saved once
+constexpr uint32_t IDLE_HOME_MS = 60000;  // other screens return home after a minute untouched
+
+// ---------------------------------------------------------------------------
+// Units
+bool unitsF() { return app::cfg().unitsF; }
+float toDisp(float c) { return unitsF() ? c * 9.0f / 5.0f + 32.0f : c; }
+float fromDisp(float d) { return unitsF() ? (d - 32.0f) * 5.0f / 9.0f : d; }
+float stepDisp() { return unitsF() ? 1.0f : 0.5f; }
+String fmtSet(float c) {
+  char b[12];
+  const float d = toDisp(c);
+  if (unitsF()) snprintf(b, sizeof b, "%d°", (int)lroundf(d));
+  else snprintf(b, sizeof b, "%.1f°", roundf(d * 2) / 2);
+  return b;
+}
+// Next setpoint one step up/down, snapped to whole °F or half °C.
+float stepSet(float c, int dir) {
+  const float s = stepDisp();
+  float d = roundf(toDisp(c) / s) * s + dir * s;
+  return fromDisp(d);
+}
+
+// ---------------------------------------------------------------------------
+// Touch: FT6336 and CST816 share the same register layout for the first point.
+uint8_t touchAddr() { return TOUCH_CHIP == 2 ? 0x15 : 0x38; }
+bool touchOk = false;
+
+void touchBegin() {
+#if TOUCH_RST >= 0
+  pinMode(TOUCH_RST, OUTPUT);
+  digitalWrite(TOUCH_RST, LOW);
+  delay(10);
+  digitalWrite(TOUCH_RST, HIGH);
+  delay(60);
+#endif
+#if TOUCH_INT >= 0
+  pinMode(TOUCH_INT, INPUT_PULLUP);
+#endif
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);  // no-op if the SHT31 code already started it
+  Wire.setTimeOut(20);
+  Wire.beginTransmission(touchAddr());
+  touchOk = Wire.endTransmission() == 0;
+  Serial.printf("[gui] Touch controller %s at 0x%02x\r\n", touchOk ? "found" : "NOT found", touchAddr());
+}
+
+bool touchRead(int32_t& x, int32_t& y) {
+  if (!touchOk) return false;
+  Wire.beginTransmission(touchAddr());
+  Wire.write(0x02);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(touchAddr(), (uint8_t)5) != 5) return false;
+  uint8_t b[5];
+  for (uint8_t& v : b) v = Wire.read();
+  if ((b[0] & 0x0F) == 0) return false;
+  int32_t rx = ((b[1] & 0x0F) << 8) | b[2];
+  int32_t ry = ((b[3] & 0x0F) << 8) | b[4];
+  if (TOUCH_SWAP_XY) std::swap(rx, ry);
+  if (TOUCH_FLIP_X) rx = DISP_W - 1 - rx;
+  if (TOUCH_FLIP_Y) ry = DISP_H - 1 - ry;
+  x = constrain(rx, 0, DISP_W - 1);
+  y = constrain(ry, 0, DISP_H - 1);
+  return true;
+}
+
+uint32_t lastTouch = 0;
+int32_t lastX = 0, lastY = 0;
+
+void touchCb(lv_indev_t*, lv_indev_data_t* data) {
+  int32_t x, y;
+  if (touchRead(x, y)) {
+    lastX = x;
+    lastY = y;
+    data->state = LV_INDEV_STATE_PRESSED;
+    if (millis() - lastTouch > 1000) backlight::wake(15000);
+    lastTouch = millis();
+  } else {
+    data->state = LV_INDEV_STATE_RELEASED;
+  }
+  data->point.x = lastX;
+  data->point.y = lastY;
+}
+
+void flushCb(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
+  const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
+  tft.startWrite();
+  tft.pushImage(a->x1, a->y1, w, h, (lgfx::rgb565_t*)px);
+  tft.endWrite();
+  lv_display_flush_ready(d);
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+void setText(lv_obj_t* l, const String& s) {
+  const char* cur = lv_label_get_text(l);
+  if (!cur || strcmp(cur, s.c_str()) != 0) lv_label_set_text(l, s.c_str());
+}
+
+lv_obj_t* newScreen() {
+  lv_obj_t* s = lv_obj_create(nullptr);
+  lv_obj_set_style_bg_color(s, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_text_color(s, lv_color_hex(C_TEXT), 0);
+  lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
+  return s;
+}
+
+lv_obj_t* card(lv_obj_t* parent, int x, int y, int w, int h) {
+  lv_obj_t* c = lv_obj_create(parent);
+  lv_obj_set_pos(c, x, y);
+  lv_obj_set_size(c, w, h);
+  lv_obj_set_style_bg_color(c, lv_color_hex(C_CARD), 0);
+  lv_obj_set_style_border_width(c, 0, 0);
+  lv_obj_set_style_radius(c, 10, 0);
+  lv_obj_set_style_pad_all(c, 4, 0);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+  return c;
+}
+
+lv_obj_t* button(lv_obj_t* parent, const char* text, lv_event_cb_t cb, void* user = nullptr) {
+  lv_obj_t* b = lv_button_create(parent);
+  lv_obj_set_style_radius(b, 8, 0);
+  lv_obj_t* l = lv_label_create(b);
+  lv_label_set_text(l, text);
+  lv_obj_center(l);
+  if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
+  return b;
+}
+
+lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font = &lv_font_montserrat_14,
+                uint32_t color = C_TEXT) {
+  lv_obj_t* l = lv_label_create(parent);
+  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+  lv_label_set_text(l, text);
+  return l;
+}
+
+// Header with a back button and a title, for the secondary screens.
+void backCb(lv_event_t*);
+void header(lv_obj_t* scr, const char* title) {
+  lv_obj_t* b = button(scr, LV_SYMBOL_LEFT, backCb);
+  lv_obj_set_size(b, 44, 36);
+  lv_obj_set_pos(b, 4, 4);
+  lv_obj_t* t = label(scr, title, &lv_font_montserrat_18);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 10, 12);
+}
+
+// A scrolling column below the header.
+lv_obj_t* column(lv_obj_t* scr) {
+  lv_obj_t* c = lv_obj_create(scr);
+  lv_obj_set_pos(c, 0, 44);
+  lv_obj_set_size(c, DISP_W, DISP_H - 44);
+  lv_obj_set_style_bg_opa(c, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(c, 0, 0);
+  lv_obj_set_style_pad_all(c, 6, 0);
+  lv_obj_set_style_pad_row(c, 6, 0);
+  lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+  return c;
+}
+
+// One row: text on the left, a widget on the right.
+lv_obj_t* row(lv_obj_t* parent, const char* text, int h = 40) {
+  lv_obj_t* r = lv_obj_create(parent);
+  lv_obj_set_size(r, lv_pct(100), h);
+  lv_obj_set_style_bg_color(r, lv_color_hex(C_CARD), 0);
+  lv_obj_set_style_border_width(r, 0, 0);
+  lv_obj_set_style_radius(r, 8, 0);
+  lv_obj_set_style_pad_hor(r, 8, 0);
+  lv_obj_set_style_pad_ver(r, 2, 0);
+  lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* l = label(r, text);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+lv_obj_t* scrHome = nullptr;
+lv_obj_t* scrSettings = nullptr;
+lv_obj_t* scrWifi = nullptr;
+lv_obj_t* scrMatter = nullptr;
+lv_obj_t* scrScan = nullptr;
+lv_obj_t* scrPass = nullptr;
+
+void show(lv_obj_t* s) { lv_screen_load(s); }
+
+// --- Home -------------------------------------------------------------------
+lv_obj_t *lTime, *lWifi, *lTemp, *lUnit, *lHum, *lAction, *lHeatVal, *lCoolVal, *cardHeat, *cardCool;
+lv_obj_t *modeBm, *btnFan, *lFan, *btnAway, *lAway;
+float pendHeat = NAN, pendCool = NAN;
+uint32_t lastTap = 0;
+bool mapHasHeat = true;
+
+const char* mapHeat[] = {"Off", "Cool", "Heat", "Auto", "Fan", ""};
+const Mode modesHeat[] = {Mode::Off, Mode::Cool, Mode::Heat, Mode::Auto, Mode::FanOnly};
+const char* mapCool[] = {"Off", "Cool", "Fan", ""};
+const Mode modesCool[] = {Mode::Off, Mode::Cool, Mode::FanOnly};
+
+float shownHeat() { return isnan(pendHeat) ? app::ctl().heatSetpoint() : pendHeat; }
+float shownCool() { return isnan(pendCool) ? app::ctl().coolSetpoint() : pendCool; }
+
+// -1/+1 on heat (user data 0/1) or cool (2/3). Keeps the heat-cool gap the
+// same way the controller does, so the numbers don't jump after saving.
+void setpointCb(lv_event_t* e) {
+  const intptr_t id = (intptr_t)lv_event_get_user_data(e);
+  const int dir = (id & 1) ? 1 : -1;
+  const float gap = app::cfg().deadbandC;
+  float h = shownHeat(), c = shownCool();
+  if (id < 2) {
+    h = constrain(stepSet(h, dir), MIN_C, MAX_C - gap);
+    if (c - h < gap - 0.01f) c = h + gap;
+  } else {
+    c = constrain(stepSet(c, dir), MIN_C + gap, MAX_C);
+    if (c - h < gap - 0.01f) h = c - gap;
+  }
+  pendHeat = h;
+  pendCool = c;
+  lastTap = millis();
+  setText(lHeatVal, fmtSet(h));
+  setText(lCoolVal, fmtSet(c));
+}
+
+void commitSetpoints() {
+  if (isnan(pendHeat) && isnan(pendCool)) return;
+  const float h = pendHeat, c = pendCool;
+  pendHeat = pendCool = NAN;
+  // Apply in the order that never squeezes the gap: raising -> cool first.
+  if (!isnan(c) && c > app::ctl().coolSetpoint()) {
+    app::setCoolSetpointC(c);
+    if (!isnan(h)) app::setHeatSetpointC(h);
+  } else {
+    if (!isnan(h)) app::setHeatSetpointC(h);
+    if (!isnan(c)) app::setCoolSetpointC(c);
+  }
+}
+
+void modeCb(lv_event_t* e) {
+  lv_obj_t* bm = (lv_obj_t*)lv_event_get_target(e);
+  const uint32_t i = lv_buttonmatrix_get_selected_button(bm);
+  if (i == LV_BUTTONMATRIX_BUTTON_NONE) return;
+  const Mode m = mapHasHeat ? (i < 5 ? modesHeat[i] : Mode::Off) : (i < 3 ? modesCool[i] : Mode::Off);
+  commitSetpoints();
+  app::setMode(m);
+}
+
+void fanCb(lv_event_t*) { app::setFanAlwaysOn(!app::ctl().fanAlwaysOn()); }
+void awayCb(lv_event_t*) { schedule::setAway(!schedule::away()); }
+void openSettingsCb(lv_event_t*);
+
+lv_obj_t* setpointCard(lv_obj_t* scr, int x, const char* title, uint32_t color, intptr_t base, lv_obj_t** val) {
+  lv_obj_t* c = card(scr, x, 136, 114, 92);
+  lv_obj_t* t = label(c, title, &lv_font_montserrat_14, color);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 0);
+  *val = label(c, "--", &lv_font_montserrat_24);
+  lv_obj_align(*val, LV_ALIGN_TOP_MID, 0, 18);
+  lv_obj_t* minus = button(c, LV_SYMBOL_MINUS, setpointCb, (void*)base);
+  lv_obj_set_size(minus, 48, 36);
+  lv_obj_align(minus, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+  lv_obj_t* plus = button(c, LV_SYMBOL_PLUS, setpointCb, (void*)(base + 1));
+  lv_obj_set_size(plus, 48, 36);
+  lv_obj_align(plus, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+  lv_obj_set_style_bg_color(minus, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_color(plus, lv_color_hex(color), 0);
+  return c;
+}
+
+void buildHome() {
+  scrHome = newScreen();
+  lTime = label(scrHome, "", &lv_font_montserrat_14, C_DIM);
+  lv_obj_set_pos(lTime, 8, 6);
+  lWifi = label(scrHome, LV_SYMBOL_WIFI, &lv_font_montserrat_14, C_DIM);
+  lv_obj_align(lWifi, LV_ALIGN_TOP_RIGHT, -8, 6);
+
+  lTemp = label(scrHome, "--", &lv_font_montserrat_48);
+  lv_obj_align(lTemp, LV_ALIGN_TOP_MID, -8, 26);
+  lUnit = label(scrHome, "°F", &lv_font_montserrat_18, C_DIM);
+  lv_obj_align_to(lUnit, lTemp, LV_ALIGN_OUT_RIGHT_TOP, 2, 4);
+  lHum = label(scrHome, "", &lv_font_montserrat_14, C_DIM);
+  lv_obj_align(lHum, LV_ALIGN_TOP_MID, 0, 82);
+  lAction = label(scrHome, "", &lv_font_montserrat_16);
+  lv_obj_set_width(lAction, DISP_W - 8);
+  lv_obj_set_style_text_align(lAction, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(lAction, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  lv_obj_align(lAction, LV_ALIGN_TOP_MID, 0, 106);
+
+  cardHeat = setpointCard(scrHome, 4, "HEAT TO", C_HEAT, 0, &lHeatVal);
+  cardCool = setpointCard(scrHome, 122, "COOL TO", C_COOL, 2, &lCoolVal);
+
+  modeBm = lv_buttonmatrix_create(scrHome);
+  lv_obj_set_pos(modeBm, 4, 234);
+  lv_obj_set_size(modeBm, DISP_W - 8, 40);
+  lv_obj_set_style_pad_all(modeBm, 2, 0);
+  lv_obj_set_style_pad_column(modeBm, 3, 0);
+  lv_obj_set_style_bg_color(modeBm, lv_color_hex(C_CARD), 0);
+  lv_obj_set_style_border_width(modeBm, 0, 0);
+  lv_obj_set_style_text_font(modeBm, &lv_font_montserrat_14, LV_PART_ITEMS);
+  mapHasHeat = app::cfg().heatEnabled;
+  lv_buttonmatrix_set_map(modeBm, mapHasHeat ? mapHeat : mapCool);
+  lv_buttonmatrix_set_button_ctrl_all(modeBm, LV_BUTTONMATRIX_CTRL_CHECKABLE);
+  lv_buttonmatrix_set_one_checked(modeBm, true);
+  lv_obj_add_event_cb(modeBm, modeCb, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  btnFan = button(scrHome, "Fan: Auto", fanCb);
+  lv_obj_set_size(btnFan, 92, 38);
+  lv_obj_set_pos(btnFan, 4, 278);
+  lFan = lv_obj_get_child(btnFan, 0);
+  btnAway = button(scrHome, "Away", awayCb);
+  lv_obj_set_size(btnAway, 80, 38);
+  lv_obj_set_pos(btnAway, 100, 278);
+  lAway = lv_obj_get_child(btnAway, 0);
+  lv_obj_t* gear = button(scrHome, LV_SYMBOL_SETTINGS, openSettingsCb);
+  lv_obj_set_size(gear, 52, 38);
+  lv_obj_set_pos(gear, 184, 278);
+}
+
+String actionText(uint32_t& color) {
+  thermo::Controller& c = app::ctl();
+  color = C_DIM;
+  if (c.sensorFault()) {
+    color = C_BAD;
+    return LV_SYMBOL_WARNING " Sensor fault - system off";
+  }
+  if (app::inMaintenance()) {
+    color = C_WARN;
+    return "Updating firmware...";
+  }
+  const thermo::Outputs o = c.outputs();
+  String s;
+  if (c.freezeProtecting()) {
+    color = C_HEAT;
+    s = "Freeze protection - heating";
+  } else if (o.y) {
+    color = C_COOL;
+    s = "Cooling";
+  } else if (o.w) {
+    color = C_HEAT;
+    s = "Heating";
+  } else if (o.g) {
+    s = "Fan running";
+  } else if (c.mode() == Mode::Off) {
+    s = "System off";
+  } else {
+    const uint32_t lock = c.lockoutRemainingMs(millis());
+    if (lock > 0 && c.call() != thermo::Call::None) {
+      char b[40];
+      snprintf(b, sizeof b, "Waiting %u:%02u (compressor rest)", (unsigned)(lock / 60000),
+               (unsigned)((lock / 1000) % 60));
+      s = b;
+    } else {
+      s = "Idle";
+    }
+  }
+  if (c.longRunAlert()) {
+    color = C_WARN;
+    s += "  " LV_SYMBOL_WARNING " Long run";
+  }
+  if (stats::filterDue(app::cfg().filterHours)) {
+    if (color == C_DIM) color = C_WARN;
+    s += "  " LV_SYMBOL_WARNING " Change filter";
+  }
+  return s;
+}
+
+void refreshHome() {
+  thermo::Controller& c = app::ctl();
+  // Clock
+  if (net::timeValid()) {
+    time_t now = time(nullptr);
+    struct tm t;
+    localtime_r(&now, &t);
+    char b[16];
+    if (unitsF()) strftime(b, sizeof b, "%I:%M %p", &t);  // US users get 12 h
+    else strftime(b, sizeof b, "%H:%M", &t);
+    setText(lTime, b[0] == '0' ? String(b + 1) : String(b));
+  } else {
+    setText(lTime, "");
+  }
+  lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : net::apActive() ? C_WARN : C_BAD), 0);
+
+  // Temperature
+  if (c.hasReading() && !c.sensorFault()) {
+    char b[12];
+    const float d = toDisp(c.temperature());
+    if (unitsF()) snprintf(b, sizeof b, "%d", (int)lroundf(d));
+    else snprintf(b, sizeof b, "%.1f", roundf(d * 10) / 10);
+    setText(lTemp, b);
+  } else {
+    setText(lTemp, "--");
+  }
+  setText(lUnit, unitsF() ? "°F" : "°C");
+  lv_obj_align_to(lUnit, lTemp, LV_ALIGN_OUT_RIGHT_TOP, 2, 4);
+  const float rh = app::humidity();
+  setText(lHum, isnan(rh) ? String("") : String((int)lroundf(rh)) + "% humidity");
+
+  uint32_t col;
+  const String act = actionText(col);
+  setText(lAction, act);
+  lv_obj_set_style_text_color(lAction, lv_color_hex(col), 0);
+
+  // Setpoints: only the ones the current mode uses look active.
+  if (isnan(pendHeat)) setText(lHeatVal, fmtSet(c.heatSetpoint()));
+  if (isnan(pendCool)) setText(lCoolVal, fmtSet(c.coolSetpoint()));
+  const Mode m = c.mode();
+  const bool heatOn = app::cfg().heatEnabled;
+  if (heatOn) lv_obj_remove_flag(cardHeat, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(cardHeat, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_style_opa(cardHeat, (m == Mode::Heat || m == Mode::Auto) ? LV_OPA_COVER : LV_OPA_50, 0);
+  lv_obj_set_style_opa(cardCool, (m == Mode::Cool || m == Mode::Auto) ? LV_OPA_COVER : LV_OPA_50, 0);
+
+  // Mode buttons
+  if (heatOn != mapHasHeat) {
+    mapHasHeat = heatOn;
+    lv_buttonmatrix_set_map(modeBm, mapHasHeat ? mapHeat : mapCool);
+    lv_buttonmatrix_set_button_ctrl_all(modeBm, LV_BUTTONMATRIX_CTRL_CHECKABLE);
+  }
+  const Mode* list = mapHasHeat ? modesHeat : modesCool;
+  const uint32_t n = mapHasHeat ? 5 : 3;
+  for (uint32_t i = 0; i < n; i++) {
+    const bool want = list[i] == m;
+    if (want != lv_buttonmatrix_has_button_ctrl(modeBm, i, LV_BUTTONMATRIX_CTRL_CHECKED)) {
+      if (want) lv_buttonmatrix_set_button_ctrl(modeBm, i, LV_BUTTONMATRIX_CTRL_CHECKED);
+      else lv_buttonmatrix_clear_button_ctrl(modeBm, i, LV_BUTTONMATRIX_CTRL_CHECKED);
+    }
+  }
+
+  const bool fanOn = c.fanAlwaysOn();
+  setText(lFan, fanOn ? "Fan: On" : "Fan: Auto");
+  lv_obj_set_style_bg_color(btnFan, lv_color_hex(fanOn ? C_OK : 0x37414B), 0);
+  const bool away = schedule::away();
+  lv_obj_set_style_bg_color(btnAway, lv_color_hex(away ? C_WARN : 0x37414B), 0);
+  setText(lAway, away ? "Away: On" : "Away");
+}
+
+// --- Settings -----------------------------------------------------------------
+lv_obj_t *swSched, *holdBm, *swUnits, *slDay, *slNight, *lDayVal, *lNightVal, *lInfo, *lMatterBtn;
+
+const char* holdMap[] = {"Follow", "Next", "Perm", ""};
+
+void schedCb(lv_event_t* e) {
+  app::cfg().scheduleEnabled = lv_obj_has_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED);
+  app::configChanged();
+}
+void unitsCb(lv_event_t* e) {
+  app::cfg().unitsF = lv_obj_has_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED);
+  app::configChanged();
+}
+void holdCb(lv_event_t* e) {
+  const uint32_t i = lv_buttonmatrix_get_selected_button((lv_obj_t*)lv_event_get_target(e));
+  if (i <= 2) schedule::setHold((schedule::Hold)i);
+}
+void brightMoveCb(lv_event_t* e) {
+  lv_obj_t* s = (lv_obj_t*)lv_event_get_target(e);
+  setText(s == slDay ? lDayVal : lNightVal, String(lv_slider_get_value(s)) + "%");
+}
+void brightDoneCb(lv_event_t* e) {
+  lv_obj_t* s = (lv_obj_t*)lv_event_get_target(e);
+  const uint8_t v = (uint8_t)lv_slider_get_value(s);
+  if (s == slDay) app::cfg().dayBrightness = v;
+  else app::cfg().nightBrightness = v;
+  app::configChanged();
+}
+void openWifiCb(lv_event_t*);
+void openMatterCb(lv_event_t*);
+void rebootCb(lv_event_t*) {
+  lv_obj_t* mb = lv_msgbox_create(nullptr);
+  lv_msgbox_add_title(mb, "Restart?");
+  lv_msgbox_add_text(mb, "The thermostat restarts. Heating and cooling pause for a few minutes.");
+  lv_obj_t* yes = lv_msgbox_add_footer_button(mb, "Restart");
+  lv_obj_add_event_cb(yes, [](lv_event_t*) { app::requestReboot(300); }, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
+  lv_obj_add_event_cb(
+      no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  lv_obj_set_width(mb, DISP_W - 20);
+}
+
+lv_obj_t* brightRow(lv_obj_t* col, const char* text, lv_obj_t** slider, lv_obj_t** val) {
+  lv_obj_t* r = row(col, text, 58);
+  lv_obj_t* l = lv_obj_get_child(r, 0);
+  lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, 2);
+  *val = label(r, "", &lv_font_montserrat_14, C_DIM);
+  lv_obj_align(*val, LV_ALIGN_TOP_RIGHT, 0, 2);
+  *slider = lv_slider_create(r);
+  lv_slider_set_range(*slider, 5, 100);
+  lv_obj_set_size(*slider, lv_pct(92), 10);
+  lv_obj_align(*slider, LV_ALIGN_BOTTOM_MID, 0, -8);
+  lv_obj_add_event_cb(*slider, brightMoveCb, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(*slider, brightDoneCb, LV_EVENT_RELEASED, nullptr);
+  return r;
+}
+
+void buildSettings() {
+  scrSettings = newScreen();
+  header(scrSettings, "Settings");
+  lv_obj_t* col = column(scrSettings);
+
+  lv_obj_t* r = row(col, "Schedule");
+  swSched = lv_switch_create(r);
+  lv_obj_align(swSched, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_add_event_cb(swSched, schedCb, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  r = row(col, "Hold", 76);
+  lv_obj_align(lv_obj_get_child(r, 0), LV_ALIGN_TOP_LEFT, 0, 2);
+  holdBm = lv_buttonmatrix_create(r);
+  lv_buttonmatrix_set_map(holdBm, holdMap);
+  lv_buttonmatrix_set_button_ctrl_all(holdBm, LV_BUTTONMATRIX_CTRL_CHECKABLE);
+  lv_buttonmatrix_set_one_checked(holdBm, true);
+  lv_obj_set_size(holdBm, lv_pct(100), 44);
+  lv_obj_align(holdBm, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_pad_all(holdBm, 2, 0);
+  lv_obj_set_style_bg_opa(holdBm, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(holdBm, 0, 0);
+  lv_obj_add_event_cb(holdBm, holdCb, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  r = row(col, "Show °F (off = °C)");
+  swUnits = lv_switch_create(r);
+  lv_obj_align(swUnits, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_add_event_cb(swUnits, unitsCb, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  brightRow(col, "Day brightness", &slDay, &lDayVal);
+  brightRow(col, "Night brightness", &slNight, &lNightVal);
+
+  lv_obj_t* b = button(col, LV_SYMBOL_WIFI "  Wi-Fi networks", openWifiCb);
+  lv_obj_set_size(b, lv_pct(100), 40);
+  if (app::matterEnabled()) {
+    b = button(col, "Matter pairing", openMatterCb);
+    lv_obj_set_size(b, lv_pct(100), 40);
+  }
+
+  lInfo = label(col, "", &lv_font_montserrat_12, C_DIM);
+  lv_obj_set_width(lInfo, lv_pct(100));
+  lv_label_set_long_mode(lInfo, LV_LABEL_LONG_WRAP);
+
+  b = button(col, LV_SYMBOL_REFRESH "  Restart", rebootCb);
+  lv_obj_set_size(b, lv_pct(100), 40);
+  lv_obj_set_style_bg_color(b, lv_color_hex(0x5A2A2A), 0);
+}
+
+void refreshSettings() {
+  const AppConfig& cfg = app::cfg();
+  auto setSw = [](lv_obj_t* sw, bool on) {
+    if (on != lv_obj_has_state(sw, LV_STATE_CHECKED)) {
+      if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+      else lv_obj_remove_state(sw, LV_STATE_CHECKED);
+    }
+  };
+  setSw(swSched, cfg.scheduleEnabled);
+  setSw(swUnits, cfg.unitsF);
+  const uint32_t h = (uint32_t)schedule::hold();
+  if (!lv_buttonmatrix_has_button_ctrl(holdBm, h, LV_BUTTONMATRIX_CTRL_CHECKED))
+    lv_buttonmatrix_set_button_ctrl(holdBm, h, LV_BUTTONMATRIX_CTRL_CHECKED);
+  // Don't fight a finger that is dragging a slider.
+  if (!lv_obj_has_state(slDay, LV_STATE_PRESSED)) {
+    lv_slider_set_value(slDay, cfg.dayBrightness, LV_ANIM_OFF);
+    setText(lDayVal, String(cfg.dayBrightness) + "%");
+  }
+  if (!lv_obj_has_state(slNight, LV_STATE_PRESSED)) {
+    lv_slider_set_value(slNight, cfg.nightBrightness, LV_ANIM_OFF);
+    setText(lNightVal, String(cfg.nightBrightness) + "%");
+  }
+  String info = String("Version ") + FW_VERSION + " (" + FW_VARIANT + ")\n";
+  if (net::connected()) info += "Wi-Fi " + net::ssid() + "  " + net::ip() + "\n";
+  else if (net::apActive()) info += "Setup hotspot " + net::apSsid() + "  192.168.4.1\n";
+  else info += "Wi-Fi not connected\n";
+  info += "Name " + cfg.hostname;
+  if (app::matterEnabled()) info += app::matterCommissioned() ? "   Matter paired" : "   Matter not paired";
+  setText(lInfo, info);
+}
+
+// --- Wi-Fi ----------------------------------------------------------------------
+lv_obj_t* wifiList = nullptr;
+lv_obj_t* scanList = nullptr;
+lv_obj_t* scanStatus = nullptr;
+bool scanning = false;
+uint32_t scanStarted = 0;
+String chosenSsid;
+lv_obj_t* passTa = nullptr;
+lv_obj_t* passTitle = nullptr;
+
+void rebuildWifiList();
+
+void deleteNetCb(lv_event_t* e) {
+  lv_obj_t* btn = (lv_obj_t*)lv_event_get_target(e);
+  const String ssid = lv_list_get_button_text(wifiList, btn);
+  lv_obj_t* mb = lv_msgbox_create(nullptr);
+  lv_msgbox_add_title(mb, "Forget network?");
+  lv_msgbox_add_text(mb, ssid.c_str());
+  static String pending;
+  pending = ssid;
+  lv_obj_t* yes = lv_msgbox_add_footer_button(mb, "Forget");
+  lv_obj_add_event_cb(
+      yes,
+      [](lv_event_t* ev) {
+        settings::removeWifi(app::cfg(), pending);
+        app::configChanged();
+        lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev));
+        rebuildWifiList();
+      },
+      LV_EVENT_CLICKED, mb);
+  lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
+  lv_obj_add_event_cb(
+      no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  lv_obj_set_width(mb, DISP_W - 20);
+}
+
+void startScanCb(lv_event_t*) {
+  lv_obj_clean(scanList);
+  setText(scanStatus, "Scanning...");
+  scanning = true;
+  scanStarted = millis();
+  String dummy;
+  net::scanResults(dummy);  // starts the scan
+  show(scrScan);
+}
+
+void rebuildWifiList() {
+  lv_obj_clean(wifiList);
+  lv_list_add_text(wifiList, "Saved (tap to forget)");
+  if (app::cfg().wifi.empty()) lv_list_add_text(wifiList, "none");
+  for (const WifiNetwork& n : app::cfg().wifi) {
+    lv_obj_t* b = lv_list_add_button(wifiList, LV_SYMBOL_WIFI, n.ssid.c_str());
+    lv_obj_add_event_cb(b, deleteNetCb, LV_EVENT_CLICKED, nullptr);
+  }
+  lv_obj_t* add = lv_list_add_button(wifiList, LV_SYMBOL_PLUS, "Add a network");
+  lv_obj_add_event_cb(add, startScanCb, LV_EVENT_CLICKED, nullptr);
+}
+
+void buildWifi() {
+  scrWifi = newScreen();
+  header(scrWifi, "Wi-Fi");
+  wifiList = lv_list_create(scrWifi);
+  lv_obj_set_pos(wifiList, 4, 46);
+  lv_obj_set_size(wifiList, DISP_W - 8, DISP_H - 50);
+}
+
+void pickNetCb(lv_event_t* e) {
+  lv_obj_t* btn = (lv_obj_t*)lv_event_get_target(e);
+  chosenSsid = lv_list_get_button_text(scanList, btn);
+  lv_label_set_text(passTitle, chosenSsid.c_str());
+  lv_textarea_set_text(passTa, "");
+  show(scrPass);
+}
+
+void buildScan() {
+  scrScan = newScreen();
+  header(scrScan, "Pick a network");
+  scanStatus = label(scrScan, "", &lv_font_montserrat_12, C_DIM);
+  lv_obj_set_pos(scanStatus, 8, 46);
+  scanList = lv_list_create(scrScan);
+  lv_obj_set_pos(scanList, 4, 64);
+  lv_obj_set_size(scanList, DISP_W - 8, DISP_H - 68);
+}
+
+void pollScan() {
+  if (!scanning) return;
+  String json;
+  if (!net::scanResults(json)) {
+    if (millis() - scanStarted > 20000) {
+      scanning = false;
+      setText(scanStatus, "Scan failed. Go back and try again.");
+    }
+    return;
+  }
+  scanning = false;
+  JsonDocument d;
+  deserializeJson(d, json);
+  JsonArray a = d.as<JsonArray>();
+  setText(scanStatus, a.size() ? "Tap your network" : "No networks found");
+  for (JsonObject n : a) {
+    const char* ssid = n["ssid"] | "";
+    if (!*ssid) continue;
+    const int rssi = n["rssi"] | -100;
+    lv_obj_t* b = lv_list_add_button(scanList, n["secure"].as<bool>() ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_WIFI, ssid);
+    lv_obj_add_event_cb(b, pickNetCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_set_style_text_color(b, lv_color_hex(rssi > -65 ? C_TEXT : C_DIM), 0);
+  }
+}
+
+void passReadyCb(lv_event_t*) {
+  const String pass = lv_textarea_get_text(passTa);
+  String err;
+  if (!settings::upsertWifi(app::cfg(), chosenSsid, &pass, err)) {
+    lv_obj_t* mb = lv_msgbox_create(nullptr);
+    lv_msgbox_add_title(mb, "Not saved");
+    lv_msgbox_add_text(mb, err.c_str());
+    lv_msgbox_add_close_button(mb);
+    return;
+  }
+  app::configChanged();  // the Wi-Fi manager starts over with the new list
+  rebuildWifiList();
+  show(scrWifi);
+}
+
+void buildPass() {
+  scrPass = newScreen();
+  header(scrPass, "Password");
+  passTitle = label(scrPass, "", &lv_font_montserrat_14, C_DIM);
+  lv_obj_set_pos(passTitle, 8, 46);
+  passTa = lv_textarea_create(scrPass);
+  lv_textarea_set_one_line(passTa, true);
+  lv_textarea_set_password_mode(passTa, false);  // it's your own wall; easier to type correctly
+  lv_textarea_set_max_length(passTa, 63);
+  lv_obj_set_pos(passTa, 4, 66);
+  lv_obj_set_size(passTa, DISP_W - 8, 40);
+  lv_obj_t* kb = lv_keyboard_create(scrPass);
+  lv_obj_set_size(kb, DISP_W, DISP_H - 112);
+  lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_keyboard_set_textarea(kb, passTa);
+  lv_obj_add_event_cb(kb, passReadyCb, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(
+      kb, [](lv_event_t*) { show(scrWifi); }, LV_EVENT_CANCEL, nullptr);
+}
+
+// --- Matter -------------------------------------------------------------------
+lv_obj_t *qr = nullptr, *lMatter = nullptr;
+
+void buildMatter() {
+  scrMatter = newScreen();
+  header(scrMatter, "Matter");
+  qr = lv_qrcode_create(scrMatter);
+  lv_qrcode_set_size(qr, 150);
+  lv_qrcode_set_dark_color(qr, lv_color_black());
+  lv_qrcode_set_light_color(qr, lv_color_white());
+  lv_obj_set_style_border_color(qr, lv_color_white(), 0);
+  lv_obj_set_style_border_width(qr, 6, 0);
+  lv_obj_align(qr, LV_ALIGN_TOP_MID, 0, 52);
+  lMatter = label(scrMatter, "", &lv_font_montserrat_14);
+  lv_obj_set_width(lMatter, DISP_W - 16);
+  lv_label_set_long_mode(lMatter, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(lMatter, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(lMatter, LV_ALIGN_TOP_MID, 0, 222);
+}
+
+void refreshMatter() {
+  if (app::matterCommissioned()) {
+    lv_obj_add_flag(qr, LV_OBJ_FLAG_HIDDEN);
+    setText(lMatter, "Paired with a Matter controller.\n\nTo pair again, remove it in your app or use "
+                     "System > Matter on the web page.");
+    return;
+  }
+  lv_obj_remove_flag(qr, LV_OBJ_FLAG_HIDDEN);
+  // The core gives a link to a QR page; the QR payload is its data= part.
+  String url = app::matterQrUrl();
+  const int i = url.indexOf("data=");
+  String payload = i >= 0 ? url.substring(i + 5) : url;
+  payload.replace("%3A", ":");
+  payload.replace("%3a", ":");
+  static String lastPayload;
+  if (payload != lastPayload) {
+    lastPayload = payload;
+    lv_qrcode_update(qr, payload.c_str(), payload.length());
+  }
+  setText(lMatter, "Scan in Apple Home, Google Home or Home Assistant.\nCode: " + app::matterPairingCode());
+}
+
+// --- Navigation -----------------------------------------------------------------
+void backCb(lv_event_t*) {
+  lv_obj_t* s = lv_screen_active();
+  if (s == scrScan || s == scrPass) show(scrWifi);
+  else if (s == scrWifi || s == scrMatter) show(scrSettings);
+  else show(scrHome);
+}
+void openSettingsCb(lv_event_t*) {
+  commitSetpoints();
+  refreshSettings();
+  show(scrSettings);
+}
+void openWifiCb(lv_event_t*) {
+  rebuildWifiList();
+  show(scrWifi);
+}
+void openMatterCb(lv_event_t*) {
+  refreshMatter();
+  show(scrMatter);
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+void begin() {
+  tft.init();
+  tft.setRotation(DISP_ROTATION);
+  tft.fillScreen(TFT_BLACK);
+  touchBegin();
+
+  lv_init();
+  lv_tick_set_cb([]() -> uint32_t { return (uint32_t)millis(); });
+  disp = lv_display_create(DISP_W, DISP_H);
+  const size_t bufBytes = DISP_W * BUF_LINES * sizeof(uint16_t);
+  drawBuf = (uint8_t*)heap_caps_malloc(bufBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  lv_display_set_buffers(disp, drawBuf, nullptr, bufBytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  lv_display_set_flush_cb(disp, flushCb);
+  lv_indev_t* indev = lv_indev_create();
+  lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+  lv_indev_set_read_cb(indev, touchCb);
+
+  lv_theme_t* th = lv_theme_default_init(disp, lv_color_hex(C_COOL), lv_color_hex(C_HEAT), true,
+                                         &lv_font_montserrat_14);
+  lv_display_set_theme(disp, th);
+
+  buildHome();
+  buildSettings();
+  buildWifi();
+  buildScan();
+  buildPass();
+  if (app::matterEnabled()) buildMatter();
+  refreshHome();
+  show(scrHome);
+  Serial.println("[gui] Touchscreen ready");
+}
+
+void loop(uint32_t now) {
+  // Collected setpoint taps are saved once the finger stops.
+  if ((!isnan(pendHeat) || !isnan(pendCool)) && now - lastTap >= COMMIT_MS) commitSetpoints();
+
+  static uint32_t lastRefresh = 0;
+  if (now - lastRefresh >= 500) {
+    lastRefresh = now;
+    lv_obj_t* s = lv_screen_active();
+    if (s == scrHome) refreshHome();
+    else if (s == scrSettings) refreshSettings();
+    else if (s == scrMatter) refreshMatter();
+    // Forgotten on another screen: go home (except while typing a password).
+    if (s != scrHome && s != scrPass && now - lastTouch > IDLE_HOME_MS) show(scrHome);
+  }
+  pollScan();
+  lv_timer_handler();
+}
+
+}  // namespace gui
+
+#endif  // USE_GUI
