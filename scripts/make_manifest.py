@@ -25,7 +25,7 @@ for path in sorted(glob.glob(os.path.join(fw_dir, "*-full.bin"))):
         "name": "Home Thermostat (%s)" % variant,
         "version": version,
         "new_install_prompt_erase": True,
-        "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": "firmware/" + name, "offset": 0}]}],
+        "builds": [{"chipFamily": "ESP32-S3", "improv": True, "parts": [{"path": "firmware/" + name, "offset": 0}]}],
     }
     with open(os.path.join(out_dir, "manifest-%s.json" % variant), "w") as f:
         json.dump(manifest, f, indent=2)

@@ -44,6 +44,14 @@
 #define PIN_LIGHT_SENSOR -1
 #endif
 
+// Optional SHT31 humidity sensor (I2C). -1 disables.
+#ifndef PIN_I2C_SDA
+#define PIN_I2C_SDA 8
+#endif
+#ifndef PIN_I2C_SCL
+#define PIN_I2C_SCL 9
+#endif
+
 // Most cheap "5V relay module" boards switch ON when their IN pin is pulled
 // LOW. Set to 0 for modules (or MOSFET/SSR drivers) that are active HIGH.
 #ifndef RELAY_ACTIVE_LOW

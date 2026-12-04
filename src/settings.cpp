@@ -17,6 +17,26 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["minOnS"] = c.minOnS;
   o["fanOverrunS"] = c.fanOverrunS;
   o["unitsF"] = c.unitsF;
+  o["freezeProtect"] = c.freezeProtect;
+  o["freezeC"] = c.freezeC;
+  o["longRunAlertMin"] = c.longRunAlertMin;
+  o["filterHours"] = c.filterHours;
+  o["tempSource"] = c.tempSource;
+  o["scheduleEnabled"] = c.scheduleEnabled;
+  auto periods = [](JsonArray a, const SchedulePeriod* p) {
+    for (size_t i = 0; i < SCHEDULE_PERIODS; i++) {
+      JsonObject e = a.add<JsonObject>();
+      e["on"] = p[i].on;
+      e["startMin"] = p[i].startMin;
+      e["heatC"] = p[i].heatC;
+      e["coolC"] = p[i].coolC;
+    }
+  };
+  periods(o["weekday"].to<JsonArray>(), c.weekday);
+  periods(o["weekend"].to<JsonArray>(), c.weekend);
+  o["awayHeatC"] = c.awayHeatC;
+  o["awayCoolC"] = c.awayCoolC;
+  o["updateCheck"] = c.updateCheck;
 
   o["hostname"] = c.hostname;
   JsonArray w = o["wifi"].to<JsonArray>();
@@ -89,6 +109,27 @@ struct Ctx {
     if (v < lo || v > hi) { fail(k, "out of range"); return; }
     dst = (T)v;
   }
+  void periods(const char* k, SchedulePeriod* dst, float deadband) {
+    if (!has(k)) return;
+    if (!in[k].is<JsonArrayConst>() || in[k].size() != SCHEDULE_PERIODS) { fail(k, "needs 4 periods"); return; }
+    SchedulePeriod tmp[SCHEDULE_PERIODS];
+    size_t i = 0;
+    for (JsonObjectConst e : in[k].as<JsonArrayConst>()) {
+      SchedulePeriod p;
+      p.on = e["on"] | true;
+      const long start = e["startMin"] | -1L;
+      p.heatC = e["heatC"] | -100.0f;
+      p.coolC = e["coolC"] | -100.0f;
+      if (start < 0 || start > 1439 || p.heatC < 7 || p.heatC > 32 || p.coolC < 10 || p.coolC > 35) {
+        fail(k, "period time or temperature out of range");
+        return;
+      }
+      if (p.coolC - p.heatC < deadband - 0.01f) { fail(k, "period setpoints closer than the minimum gap"); return; }
+      p.startMin = (uint16_t)start;
+      tmp[i++] = p;
+    }
+    for (size_t j = 0; j < SCHEDULE_PERIODS; j++) dst[j] = tmp[j];
+  }
   void s(const char* k, String& dst, size_t minLen, size_t maxLen) {
     if (!has(k)) return;
     if (!in[k].is<const char*>()) { fail(k, "must be text"); return; }
@@ -120,6 +161,18 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.u("minOnS", n.minOnS, 60, 900);
   c.u("fanOverrunS", n.fanOverrunS, 0, 300);
   c.b("unitsF", n.unitsF);
+  c.b("freezeProtect", n.freezeProtect);
+  c.f("freezeC", n.freezeC, 4.0f, 10.0f);  // 39-50 F
+  c.u("longRunAlertMin", n.longRunAlertMin, 0, 600);
+  c.u("filterHours", n.filterHours, 0, 2000);
+  c.u("tempSource", n.tempSource, 0, 1);
+  c.b("scheduleEnabled", n.scheduleEnabled);
+  c.periods("weekday", n.weekday, n.deadbandC);
+  c.periods("weekend", n.weekend, n.deadbandC);
+  c.f("awayHeatC", n.awayHeatC, 7.0f, 25.0f);
+  c.f("awayCoolC", n.awayCoolC, 20.0f, 35.0f);
+  if (c.ok && n.awayCoolC - n.awayHeatC < n.deadbandC) c.fail("awayCoolC", "away setpoints are closer than the minimum gap");
+  c.b("updateCheck", n.updateCheck);
 
   if (c.has("hostname")) {
     String h = in["hostname"].as<String>();

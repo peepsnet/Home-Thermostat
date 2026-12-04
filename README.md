@@ -47,6 +47,39 @@ comfort gap, protection timers, brightness, clock, MQTT, access) and System
 API behind it is in `src/web.cpp` (`/api/state`, `/api/control`,
 `/api/settings`, `/api/wifi`, `/api/update`, ...).
 
+## Schedules, away and hold
+
+Settings → Schedule: four periods (wake, leave, return, sleep) for weekdays and
+for weekends, each with heat and cool setpoints. Changing a setpoint by hand
+holds it until the next period; **Hold** keeps it until you choose **Follow
+schedule**. **Away** switches to the away setpoints until you come back. The
+schedule runs on the thermostat itself; it only needs Wi-Fi once to set the
+clock.
+
+## Alerts and history
+
+* **Freeze protection**: with heat installed, it heats below 45 °F (adjustable)
+  in any mode, even Off.
+* **Long-run alert**: warns (without shutting down) when one cooling or heating
+  call runs over 2 hours without reaching the setpoint.
+* **Filter reminder**: counts fan hours; reminds you after 300 h (adjustable).
+* **History** tab: last 24 h of temperature and setpoints, and cooling, heating
+  and fan time per day for the last 14 days.
+
+## Humidity (optional)
+
+Wire an SHT31 to I2C (SDA GPIO 8, SCL GPIO 9, 3V3, GND). Humidity shows on the
+web page, in Matter (as a humidity sensor) and MQTT. Settings → Temperature
+sensor can also use the SHT31 instead of the DS18B20.
+
+## Updates
+
+* **System → Check for update** looks up the newest GitHub release and installs
+  the matching `-ota.bin` with one click (also checked once a day). As in the
+  SC01 Plus project, the HTTPS certificate is not verified.
+* Or upload an `-ota.bin` file on the same page.
+* The web flasher asks for your Wi-Fi network right after flashing (Improv).
+
 ## Home Assistant
 
 * **Matter** (Matter build): add the thermostat in HA's Matter integration (or

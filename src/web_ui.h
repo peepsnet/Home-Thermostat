@@ -35,6 +35,8 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 48px}
 .spc .v{font-size:2rem;font-weight:500}.spc.h .v{color:var(--heat)}.spc.c .v{color:var(--cool)}
 .pm{display:flex;justify-content:center;gap:10px;margin-top:6px}
 .pm button{width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:1.3rem;cursor:pointer}
+.banner.info{background:#1f6feb22;color:var(--accent)}
+svg text{fill:var(--muted);font-size:11px}
 .banner{border-radius:10px;padding:10px 12px;margin-bottom:12px;background:#c92a2a22;color:var(--bad)}
 label{display:block;margin:10px 0 4px;font-weight:500}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
@@ -54,13 +56,18 @@ progress{width:100%}
 </style></head><body>
 <header><h1 id="title">Thermostat</h1><span class="chip" id="net">…</span></header>
 <nav><button data-t="home" class="on">Home</button><button data-t="wifi">Wi-Fi</button>
-<button data-t="settings">Settings</button><button data-t="system">System</button></nav>
+<button data-t="history">History</button><button data-t="settings">Settings</button><button data-t="system">System</button></nav>
 <main>
 <section id="home">
  <div id="fault" class="banner" hidden>Temperature sensor fault: heating and cooling are off until it reads again.</div>
+ <div id="freeze" class="banner" hidden>Freeze protection is heating the house because it dropped below the freeze limit.</div>
+ <div id="longrun" class="banner" hidden></div>
+ <div id="filterDue" class="banner info" hidden>Time to change the air filter. <button class="btn sec" id="filterReset2">I changed it</button></div>
+ <div id="updBanner" class="banner info" hidden></div>
  <div class="card">
   <div class="muted">Indoor temperature</div>
   <div class="big" id="temp">--</div>
+  <div class="muted" id="rh"></div>
   <div class="row" id="chips"></div>
  </div>
  <div class="card"><h2>Mode</h2>
@@ -68,6 +75,12 @@ progress{width:100%}
   <button data-m="heat">Heat</button><button data-m="auto">Auto</button><button data-m="fan">Fan only</button></div>
   <h2 style="margin-top:14px">Fan</h2>
   <div class="seg" id="fan"><button data-f="0">Auto</button><button data-f="1">On</button></div>
+ </div>
+ <div class="card"><h2>Schedule &amp; away</h2>
+  <div id="schedLine" class="muted"></div>
+  <div class="row" style="margin-top:10px">
+   <div class="seg" id="hold" style="flex:2"><button data-h="none">Follow schedule</button><button data-h="temporary">Hold until next</button><button data-h="permanent">Hold</button></div>
+   <button class="btn sec" id="awayBtn">Away</button></div>
  </div>
  <div class="card"><h2>Setpoints</h2>
   <div class="sp">
@@ -95,6 +108,14 @@ progress{width:100%}
  </div>
 </section>
 
+<section id="history" hidden>
+ <div class="card"><h2>Last 24 hours</h2><div id="chart"></div>
+  <p class="hint">Line: room temperature. Dashed: heat and cool setpoints. Bars along the bottom: blue cooling, orange heating, grey fan.</p></div>
+ <div class="card"><h2>Run time per day</h2><div id="bars"></div></div>
+ <div class="card"><h2>Air filter</h2><div id="filterLine" class="muted"></div>
+  <div class="row" style="margin-top:10px"><button class="btn sec" id="filterReset">I changed the filter</button></div></div>
+</section>
+
 <section id="settings" hidden>
  <form id="sf">
  <div class="card"><h2>Equipment</h2>
@@ -112,6 +133,20 @@ progress{width:100%}
   <div><label>Compressor minimum off (min)</label><input name="minOffMin" type="number" min="2" max="15" step="1"></div>
   <div><label>Compressor minimum run (min)</label><input name="minOnMin" type="number" min="1" max="15" step="1"></div>
   <div><label>Fan run-on after a cycle (s)</label><input name="fanOverrunS" type="number" min="0" max="300" step="10"></div>
+ </div></div>
+ <div class="card"><h2>Schedule</h2>
+  <label><input type="checkbox" name="scheduleEnabled">Follow a schedule (needs Wi-Fi once to set the clock)</label>
+  <div id="schedEd"></div>
+  <div class="f"><div><label>Away: heat to (<span class="u"></span>)</label><input name="awayHeat" type="number" step="0.5"></div>
+  <div><label>Away: cool to (<span class="u"></span>)</label><input name="awayCool" type="number" step="0.5"></div></div>
+ </div>
+ <div class="card"><h2>Alerts &amp; safety</h2><div class="f">
+  <div><label><input type="checkbox" name="freezeProtect">Freeze protection (heat even when Off)</label></div>
+  <div><label>Freeze limit (<span class="u"></span>)</label><input name="freeze" type="number" step="0.5"></div>
+  <div><label>Long-run alert after (min, 0 = off)</label><input name="longRunAlertMin" type="number" min="0" max="600" step="10"></div>
+  <div><label>Filter reminder after fan hours (0 = off)</label><input name="filterHours" type="number" min="0" max="2000" step="10"></div>
+  <div><label>Temperature sensor</label><select name="tempSource"><option value="0">DS18B20 probe</option><option value="1">SHT31 (temperature + humidity)</option></select></div>
+  <div><label><input type="checkbox" name="updateCheck">Check GitHub for updates once a day</label></div>
  </div></div>
  <div class="card"><h2>Screen brightness</h2><div class="f">
   <div><label>Day brightness (%)</label><input name="dayBrightness" type="number" min="1" max="100"></div>
@@ -156,7 +191,10 @@ progress{width:100%}
  <div class="card" id="matterCard"><h2>Matter</h2><div id="matter" class="muted"></div>
   <div class="row" style="margin-top:10px"><button class="btn sec" id="unpair">Remove Matter pairing</button></div></div>
  <div class="card"><h2>Firmware update</h2>
-  <p class="hint">Pick the <b>-ota.bin</b> file for this variant from the GitHub release. Heating and cooling pause during the update, and settings are kept.</p>
+  <div id="updStatus" class="muted"></div>
+  <div class="row" style="margin:10px 0 14px"><button class="btn sec" id="updCheck">Check for update</button>
+   <button class="btn" id="updInstall" hidden>Install update</button></div>
+  <p class="hint">Or upload a file: pick the <b>-ota.bin</b> file for this variant from the GitHub release. Heating and cooling pause during the update, and settings are kept.</p>
   <input type="file" id="fw" accept=".bin"><progress id="fwp" value="0" max="100" hidden></progress>
   <div class="row" style="margin-top:10px"><button class="btn" id="fwgo">Install update</button>
    <a class="btn sec" href="https://github.com/peepsnet/Home-Thermostat/releases" target="_blank" rel="noopener">Releases</a></div>
@@ -185,12 +223,29 @@ async function api(path,body,method){
  if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));
  $$('main>section').forEach(s=>s.hidden=s.id!==b.dataset.t);
- if(b.dataset.t==='wifi')loadWifi();if(b.dataset.t==='settings')loadSettings()});
+ if(b.dataset.t==='wifi')loadWifi();if(b.dataset.t==='settings')loadSettings();if(b.dataset.t==='history')loadHistory()});
 
 function render(){
  if(!S)return;
  $('#temp').textContent=S.hasTemp?fmt(S.tempC,1):'--';
  $('#fault').hidden=!S.fault;
+ $('#freeze').hidden=!S.freezeProtecting;
+ $('#longrun').hidden=!S.longRunAlert;
+ $('#longrun').textContent=`The ${S.y?'A/C':'heat'} has run over ${S.longRunAlertMin} minutes without reaching the setpoint. Check the equipment and the filter.`;
+ $('#filterDue').hidden=!S.filter.due;
+ const up=S.update;$('#updBanner').hidden=!up.available;
+ if(up.available)$('#updBanner').textContent=`Firmware ${up.latest} is available. Install it from the System tab.`;
+ $('#updStatus').textContent=`Installed: ${up.current}. ${up.status}${up.busy?' (working…)':''}`;
+ $('#updInstall').hidden=!up.available;
+ $('#rh').textContent=S.humidity!=null?`Humidity ${S.humidity}%`:'';
+ const sc=S.schedule;
+ let line=sc.away?'Away: using the away setpoints.':!sc.enabled?'Schedule is off (turn it on in Settings).':
+  sc.hold==='permanent'?'Holding these setpoints until you resume the schedule.':
+  sc.hold==='temporary'?`Holding until the next period${sc.next?' ('+sc.next+' at '+hm(sc.nextStartMin)+')':''}.`:
+  `${sc.period||'Schedule'} period${sc.next?`; ${sc.next} at ${hm(sc.nextStartMin)}${sc.nextTomorrow?' tomorrow':''}`:''}.`;
+ $('#schedLine').textContent=line;
+ $$('#hold button').forEach(b=>{b.classList.toggle('on',b.dataset.h===sc.hold);b.disabled=!sc.enabled||sc.away});
+ $('#awayBtn').textContent=sc.away?'Home again':'Away';
  const ch=[];
  if(S.y)ch.push('<span class="chip cool">Cooling</span>');
  if(S.w)ch.push('<span class="chip heat">Heating</span>');
@@ -228,6 +283,39 @@ $$('[data-sp]').forEach(b=>b.onclick=()=>{
  render();clearTimeout(spTimer);
  spTimer=setTimeout(async()=>{const p=pend;pend={};try{S=await api('/api/control',p);render()}catch(e){toast(e.message)}},700)});
 
+$$('#hold button').forEach(b=>b.onclick=async()=>{try{S=await api('/api/schedule',{hold:b.dataset.h});render()}catch(e){toast(e.message)}});
+$('#awayBtn').onclick=async()=>{try{S=await api('/api/schedule',{away:!S.schedule.away});render()}catch(e){toast(e.message)}};
+const resetFilter=async()=>{if(!confirm('Reset the filter timer?'))return;try{S=await api('/api/filter/reset',{});render();loadHistory()}catch(e){toast(e.message)}};
+$('#filterReset').onclick=resetFilter;$('#filterReset2').onclick=resetFilter;
+$('#updCheck').onclick=async()=>{await api('/api/update/check',{}).catch(e=>toast(e.message));toast('Checking…');setTimeout(poll,4000)};
+$('#updInstall').onclick=async()=>{if(!confirm(`Install firmware ${S.update.latest}? Heating and cooling pause for about a minute.`))return;
+ await api('/api/update/install',{}).catch(e=>toast(e.message));toast('Downloading and installing… the page reconnects when done.')};
+
+// --- History
+async function loadHistory(){try{const h=await api('/api/history');const NS='http://www.w3.org/2000/svg';
+ const W=700,H=220,P=34,s=h.samples,n=s.length;
+ if(!n){$('#chart').innerHTML='<p class="muted">No samples yet. One is recorded every 5 minutes.</p>'}else{
+ const vals=[];s.forEach(r=>{[r[0],r[2],r[3]].forEach(v=>{if(v!=null)vals.push(t2u(v))})});
+ let lo=Math.floor(Math.min(...vals)-1),hi=Math.ceil(Math.max(...vals)+1);if(hi-lo<4)hi=lo+4;
+ const x=i=>P+(W-P-6)*(n<2?0:i/(n-1)),y=v=>8+(H-40)*(1-(t2u(v)-lo)/(hi-lo));
+ const path=k=>{let d='';s.forEach((r,i)=>{if(r[k]==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(r[k]).toFixed(1)});return d};
+ let g='';for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=8+(H-40)*(1-k/4);g+=`<line x1="${P}" x2="${W-6}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="2" y="${yy+4}">${v.toFixed(0)}°</text>`}
+ let bars='';const bw=(W-P-6)/Math.max(n,1);s.forEach((r,i)=>{const f=r[4],c=f&1?'var(--cool)':f&4?'var(--heat)':f&2?'var(--muted)':null;
+  if(c)bars+=`<rect x="${(x(i)-bw/2).toFixed(1)}" y="${H-26}" width="${Math.max(bw,1).toFixed(1)}" height="8" fill="${c}"/>`});
+ const hrs=(n-1)*h.intervalMin/60;
+ $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Temperature over the last day">${g}
+  <path d="${path(2)}" fill="none" stroke="var(--heat)" stroke-dasharray="4 4"/><path d="${path(3)}" fill="none" stroke="var(--cool)" stroke-dasharray="4 4"/>
+  <path d="${path(0)}" fill="none" stroke="var(--text)" stroke-width="2"/>${bars}
+  <text x="${P}" y="${H-4}">${hrs.toFixed(1)} h ago</text><text x="${W-40}" y="${H-4}">now</text></svg>`}
+ const d=h.days.slice().reverse();
+ if(!d.length){$('#bars').innerHTML='<p class="muted">No full days recorded yet (the clock must be set).</p>'}else{
+ const mx=Math.max(60,...d.map(e=>Math.max(e.coolMin,e.heatMin,e.fanMin)));
+ $('#bars').innerHTML=d.map(e=>{const ds=String(e.date),lab=ds.slice(4,6)+'/'+ds.slice(6);
+  const b=(m,c,l)=>`<div style="display:flex;align-items:center;gap:6px;font-size:.8rem"><span style="width:34px" class="muted">${l}</span><div style="height:8px;border-radius:4px;background:${c};width:${(m/mx*100).toFixed(1)}%"></div><span class="muted">${(m/60).toFixed(1)} h</span></div>`;
+  return `<div style="margin-bottom:8px"><b>${lab}</b>${b(e.coolMin,'var(--cool)','Cool')}${b(e.heatMin,'var(--heat)','Heat')}${b(e.fanMin,'var(--muted)','Fan')}</div>`}).join('')}
+ $('#filterLine').textContent=h.filterLimit?`${h.filterHours} of ${h.filterLimit} fan hours used since the last filter change.`:`${h.filterHours} fan hours since the last reset. Reminder is off.`;
+}catch(e){toast(e.message)}}
+
 // --- Wi-Fi
 async function loadWifi(){try{const w=await api('/api/wifi');
  $('#wstat').innerHTML=w.connected?`Connected to <b>${esc(w.ssid)}</b> · ${w.ip} · ${w.rssi} dBm`:
@@ -262,6 +350,17 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
  f.minOffMin.value=CFG.minOffS/60;f.minOnMin.value=CFG.minOnS/60;f.fanOverrunS.value=CFG.fanOverrunS;
  f.dayBrightness.value=CFG.dayBrightness;f.nightBrightness.value=CFG.nightBrightness;
  f.dayStart.value=hm(CFG.dayStartMin);f.nightStart.value=hm(CFG.nightStartMin);
+ f.scheduleEnabled.checked=CFG.scheduleEnabled;
+ const T=c=>+(uF?c*9/5+32:c).toFixed(1),names=['Wake','Leave','Return','Sleep'];
+ const rows=(k,lab)=>`<p style="margin:12px 0 4px;font-weight:600">${lab}</p>`+CFG[k].map((p,i)=>`<div class="row" style="margin:4px 0">
+  <label style="margin:0;width:90px"><input type="checkbox" data-k="${k}" data-i="${i}" data-f="on" ${p.on?'checked':''}>${names[i]}</label>
+  <input style="width:110px" type="time" data-k="${k}" data-i="${i}" data-f="start" value="${hm(p.startMin)}">
+  <span class="muted">heat</span><input style="width:70px" type="number" step="0.5" data-k="${k}" data-i="${i}" data-f="heat" value="${T(p.heatC)}">
+  <span class="muted">cool</span><input style="width:70px" type="number" step="0.5" data-k="${k}" data-i="${i}" data-f="cool" value="${T(p.coolC)}"></div>`).join('');
+ $('#schedEd').innerHTML=rows('weekday','Monday to Friday')+rows('weekend','Saturday and Sunday');
+ f.awayHeat.value=T(CFG.awayHeatC);f.awayCool.value=T(CFG.awayCoolC);
+ f.freezeProtect.checked=CFG.freezeProtect;f.freeze.value=T(CFG.freezeC);f.longRunAlertMin.value=CFG.longRunAlertMin;
+ f.filterHours.value=CFG.filterHours;f.tempSource.value=String(CFG.tempSource);f.updateCheck.checked=CFG.updateCheck;
  f.lightSensor.checked=CFG.lightSensor;f.lightOffsetPct.value=CFG.lightOffsetPct;f.minBrightness.value=CFG.minBrightness;
  const known=[...f.tzSel.options].some(o=>o.value===CFG.timezone);f.tzSel.value=known?CFG.timezone:'custom';
  f.timezone.value=CFG.timezone;f.timezone.hidden=known;
@@ -281,6 +380,12 @@ $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.valu
   timezone:f.tzSel.value==='custom'?f.timezone.value:f.tzSel.value,
   mqttEnabled:f.mqttEnabled.checked,mqttHost:f.mqttHost.value,mqttPort:+f.mqttPort.value,mqttUser:f.mqttUser.value,
   mqttBaseTopic:f.mqttBaseTopic.value,mqttDiscoveryPrefix:f.mqttDiscoveryPrefix.value,hostname:f.hostname.value};
+ const C=v=>+(uF?(v-32)*5/9:v).toFixed(2);
+ const per=k=>[0,1,2,3].map(i=>{const q=s=>$(`[data-k="${k}"][data-i="${i}"][data-f="${s}"]`);
+  return{on:q('on').checked,startMin:mh(q('start').value),heatC:C(+q('heat').value),coolC:C(+q('cool').value)}});
+ Object.assign(b,{scheduleEnabled:f.scheduleEnabled.checked,weekday:per('weekday'),weekend:per('weekend'),
+  awayHeatC:C(+f.awayHeat.value),awayCoolC:C(+f.awayCool.value),freezeProtect:f.freezeProtect.checked,freezeC:C(+f.freeze.value),
+  longRunAlertMin:+f.longRunAlertMin.value,filterHours:+f.filterHours.value,tempSource:+f.tempSource.value,updateCheck:f.updateCheck.checked});
  if(f.mqttPass.value)b.mqttPass=f.mqttPass.value;if(f.adminPassword.value)b.adminPassword=f.adminPassword.value;
  if(f.apPassword.value)b.apPassword=f.apPassword.value;
  try{await api('/api/settings',b);toast('Settings saved');loadSettings();poll()}catch(err){toast(err.message)}};

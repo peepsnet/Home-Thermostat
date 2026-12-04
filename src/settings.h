@@ -11,6 +11,14 @@
 #include <vector>
 
 constexpr size_t MAX_WIFI_NETWORKS = 5;
+constexpr size_t SCHEDULE_PERIODS = 4;  // per day type (wake, leave, return, sleep)
+
+struct SchedulePeriod {
+  bool on = true;
+  uint16_t startMin = 0;  // minutes after midnight
+  float heatC = 20.0f;
+  float coolC = 24.5f;
+};
 
 struct WifiNetwork {
   String ssid;
@@ -28,6 +36,29 @@ struct AppConfig {
   uint16_t minOnS = 180;       // compressor minimum run time
   uint16_t fanOverrunS = 60;   // blower run-on after a call ends
   bool unitsF = true;          // display units
+  bool freezeProtect = true;   // heat below freezeC in any mode
+  float freezeC = 7.2f;        // 45 F
+  uint16_t longRunAlertMin = 120;  // alert if one call runs this long, 0 = off
+  uint16_t filterHours = 300;      // fan hours between filter changes, 0 = off
+  uint8_t tempSource = 0;          // 0 = DS18B20, 1 = SHT31
+
+  // --- Schedule / away ------------------------------------------------------
+  bool scheduleEnabled = false;
+  SchedulePeriod weekday[SCHEDULE_PERIODS] = {
+      {true, 6 * 60, 20.0f, 24.5f},    // wake   68 / 76 F
+      {true, 8 * 60, 17.0f, 27.5f},    // leave  62.5 / 81.5 F
+      {true, 17 * 60, 20.0f, 24.5f},   // return 68 / 76 F
+      {true, 22 * 60, 18.5f, 25.5f}};  // sleep  65 / 78 F
+  SchedulePeriod weekend[SCHEDULE_PERIODS] = {
+      {true, 7 * 60, 20.0f, 24.5f},
+      {false, 9 * 60, 20.0f, 24.5f},
+      {false, 17 * 60, 20.0f, 24.5f},
+      {true, 23 * 60, 18.5f, 25.5f}};
+  float awayHeatC = 15.5f;  // 60 F
+  float awayCoolC = 29.5f;  // 85 F
+
+  // --- Updates ----------------------------------------------------------------
+  bool updateCheck = true;  // look for new GitHub releases once a day
 
   // --- Network --------------------------------------------------------------
   String hostname = "thermostat";

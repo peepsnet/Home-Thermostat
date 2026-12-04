@@ -22,10 +22,15 @@
 #include "app.h"
 #include "backlight.h"
 #include "config.h"
+#include "humidity.h"
+#include "improv.h"
 #include "mqtt.h"
 #include "net.h"
+#include "schedule.h"
 #include "sensor.h"
 #include "settings.h"
+#include "stats.h"
+#include "updater.h"
 #include "version.h"
 #include "web.h"
 
@@ -36,6 +41,8 @@
 #if USE_MATTER
 #include <Matter.h>
 static MatterThermostat matterStat;
+static MatterHumiditySensor matterHumidity;
+static bool matterHumidityOn = false;
 #endif
 
 using thermo::Call;
@@ -101,6 +108,9 @@ static thermo::Settings controllerSettings(float coolC, float heatC) {
   s.maxSensorAgeMs = SENSOR_MAX_AGE_MS;
   s.minValidC = SENSOR_MIN_VALID_C;
   s.maxValidC = SENSOR_MAX_VALID_C;
+  s.freezeProtect = config.freezeProtect;
+  s.freezeC = config.freezeC;
+  s.longRunAlertMs = config.longRunAlertMin * 60000UL;
   return s;
 }
 
@@ -172,6 +182,9 @@ static void matterSetup() {
     matterStat.begin(MatterThermostat::THERMOSTAT_SEQ_OP_COOLING,
                      MatterThermostat::THERMOSTAT_AUTO_MODE_DISABLED);
   }
+  // A humidity endpoint is only added when an SHT31 is found at boot. Adding
+  // one after pairing may need the device to be paired again.
+  if (humidity::present()) matterHumidityOn = matterHumidity.begin(50.0);
   Matter.begin();
   matterPushSettings();  // local settings (from flash) are the truth at boot
 
@@ -211,6 +224,7 @@ static void matterPoll(uint32_t now) {
     }
   }
   if (changed) {
+    schedule::onManualSetpointChange();
     Serial.printf("[matter] mode=%s cool=%.1fF heat=%.1fF\r\n", Controller::modeName(ctlPtr->mode()),
                   c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()));
     saveState();
@@ -250,13 +264,21 @@ void setMode(Mode m) {
 void setCoolSetpointC(float c) {
   if (c < 10 || c > 35) return;
   ctlPtr->setCoolSetpoint(c);
+  schedule::onManualSetpointChange();
   localChanged();
 }
 void setHeatSetpointC(float c) {
   if (c < 7 || c > 32) return;
   ctlPtr->setHeatSetpoint(c);
+  schedule::onManualSetpointChange();
   localChanged();
 }
+void setSetpointsFromSchedule(float heatC, float coolC) {
+  ctlPtr->setHeatSetpoint(heatC);
+  ctlPtr->setCoolSetpoint(coolC);  // cool wins if the gap is too small
+  localChanged();
+}
+float humidity() { return humidity::hasReading() ? humidity::relativeHumidity() : NAN; }
 void setFanAlwaysOn(bool on) {
   ctlPtr->setFanAlwaysOn(on);
   saveState();
@@ -267,11 +289,13 @@ bool configChanged() {
   net::reconfigure(config);
   mqtt::reconfigure(config);
   localChanged();  // setpoints may have moved to respect a new deadband
+  schedule::refresh();
   return settings::save(config);
 }
 
 void enterMaintenance() {
   maintenance = true;
+  stats::save();
   applyOutputs(Outputs());
 }
 void exitMaintenance() { maintenance = false; }
@@ -318,6 +342,18 @@ void stateJson(JsonObject o) {
   o["heatEnabled"] = config.heatEnabled;
   o["unitsF"] = config.unitsF;
   o["maintenance"] = maintenance;
+  o["freezeProtecting"] = c.freezeProtecting();
+  o["longRunAlert"] = c.longRunAlert();
+  o["longRunAlertMin"] = config.longRunAlertMin;
+  const float rh = humidity();
+  if (!isnan(rh)) o["humidity"] = roundf(rh);
+  o["humiditySensor"] = humidity::present();
+  JsonObject f = o["filter"].to<JsonObject>();
+  f["hours"] = roundf(stats::filterHoursUsed() * 10) / 10;
+  f["limit"] = config.filterHours;
+  f["due"] = stats::filterDue(config.filterHours);
+  schedule::stateJson(o["schedule"].to<JsonObject>());
+  updater::stateJson(o["update"].to<JsonObject>());
 
   JsonObject w = o["wifi"].to<JsonObject>();
   w["connected"] = net::connected();
@@ -358,7 +394,10 @@ String matterQrUrl() { return String(); }
 void matterDecommission() {}
 #endif
 
-void requestReboot(uint32_t delayMs) { rebootAt = millis() + delayMs + 1; }
+void requestReboot(uint32_t delayMs) {
+  stats::save();
+  rebootAt = millis() + delayMs + 1;
+}
 
 }  // namespace app
 
@@ -503,12 +542,15 @@ static void handleCommand(String line, uint32_t now) {
 static void pollSerial(uint32_t now) {
   static String buf;
   while (Serial.available()) {
-    const char ch = (char)Serial.read();
-    if (ch == '\r' || ch == '\n') {
-      handleCommand(buf, now);
-      buf = "";
-    } else if (buf.length() < 128) {
-      buf += ch;
+    String text;  // bytes that are not part of an Improv packet
+    improv::feed((uint8_t)Serial.read(), text);
+    for (char ch : text) {
+      if (ch == '\r' || ch == '\n') {
+        handleCommand(buf, now);
+        buf = "";
+      } else if (buf.length() < 128) {
+        buf += ch;
+      }
     }
   }
 }
@@ -528,7 +570,10 @@ void setup() {
   prefs.begin("thermo", false);
   loadState();
   sensor.begin();
+  humidity::begin();
   backlight::begin();
+  stats::begin();
+  schedule::begin();
 
   net::begin(config);
 #if USE_MATTER
@@ -536,6 +581,7 @@ void setup() {
 #endif
   web::begin();
   mqtt::begin(config);
+  improv::begin();
 
   printStatus(millis());
   Serial.println("Type 'help' for commands.");
@@ -545,14 +591,36 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
 
+  // Room temperature from the chosen sensor (DS18B20 or SHT31).
   float c;
-  if (sensor.poll(now, c)) {
+  const bool dsNew = sensor.poll(now, c);
+  const bool shtNew = humidity::poll(now);
+  bool tempNew = false;
+  if (config.tempSource == 1) {
+    if (shtNew) {
+      c = humidity::temperatureC();
+      tempNew = true;
+    }
+  } else {
+    tempNew = dsNew;
+  }
+  if (tempNew) {
     c += config.sensorOffsetC;
     ctlPtr->updateTemperature(c, now);
 #if USE_MATTER
     matterReportTemperature(c, now);
 #endif
   }
+#if USE_MATTER
+  if (shtNew && matterHumidityOn) {
+    static float lastRh = -100;
+    const float rh = humidity::relativeHumidity();
+    if (fabsf(rh - lastRh) >= 1.0f) {
+      matterHumidity.setHumidity(rh);
+      lastRh = rh;
+    }
+  }
+#endif
 
 #if USE_MATTER
   matterPoll(now);
@@ -565,9 +633,17 @@ void loop() {
     Serial.println(ctlPtr->sensorFault() ? "[fault] sensor fault: all outputs off" : "[fault] sensor OK");
   }
 
+  schedule::loop(now, net::timeValid());
+  {
+    stats::Sample s{ctlPtr->hasReading() ? ctlPtr->temperature() : NAN, app::humidity(), ctlPtr->heatSetpoint(),
+                    ctlPtr->coolSetpoint(), applied.y, applied.g, applied.w};
+    stats::loop(now, applied.y, applied.g, applied.w, s, net::timeValid());
+  }
   net::loop(now);
   web::loop();
   mqtt::loop(now);
+  improv::loop(now);
+  updater::loop(now, config.updateCheck, net::connected());
   backlight::loop(now, config, net::timeValid());
   pollSerial(now);
   pollButton(now);
