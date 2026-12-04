@@ -22,6 +22,7 @@
 #include "app.h"
 #include "backlight.h"
 #include "config.h"
+#include "gui.h"
 #include "humidity.h"
 #include "improv.h"
 #include "mqtt.h"
@@ -582,6 +583,7 @@ void setup() {
   web::begin();
   mqtt::begin(config);
   improv::begin();
+  gui::begin();  // touchscreen builds only
 
   printStatus(millis());
   Serial.println("Type 'help' for commands.");
@@ -645,6 +647,7 @@ void loop() {
   improv::loop(now);
   updater::loop(now, config.updateCheck, net::connected());
   backlight::loop(now, config, net::timeValid());
+  gui::loop(now);
   pollSerial(now);
   pollButton(now);
   updateLed(now);
