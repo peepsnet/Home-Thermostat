@@ -89,7 +89,7 @@ void install() {
     const int code = h.GET();
     const int len = h.getSize();
     if (code == 200 && len > 0 && Update.begin(len, U_FLASH)) {
-      WiFiClient* s = h.getStreamPtr();
+      auto* s = h.getStreamPtr();
       uint8_t buf[2048];
       int left = len;
       uint32_t lastData = millis();
