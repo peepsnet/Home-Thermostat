@@ -16,6 +16,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <driver/gpio.h>
 #include <WiFi.h>
 
 #include "ThermoCore.h"
@@ -72,8 +73,10 @@ static void writeRelay(uint8_t pin, bool on) {
 static void relaysInit() {
   const uint8_t pins[] = {PIN_RELAY_Y, PIN_RELAY_G, PIN_RELAY_W, PIN_RELAY_OB};
   for (uint8_t p : pins) {
-    writeRelay(p, false);  // set the output latch first...
-    pinMode(p, OUTPUT);    // ...then enable the driver, so no glitch ON
+    // Set the output latch first (the IDF call works before the pin is a
+    // GPIO in the Arduino sense), then enable the driver, so no glitch ON.
+    gpio_set_level((gpio_num_t)p, (RELAY_ACTIVE_LOW ? 1 : 0));
+    pinMode(p, OUTPUT);
     writeRelay(p, false);
   }
   applied = Outputs();
@@ -576,10 +579,14 @@ void setup() {
   stats::begin();
   schedule::begin();
 
-  net::begin(config);
+  // Matter must be started BEFORE anything touches Wi-Fi. Its Wi-Fi event
+  // handler is already registered on the default event loop, and a Wi-Fi event
+  // (such as the setup hotspot starting) that arrives before the CHIP stack
+  // is initialised makes it abort() ("Failed to post event 49152").
 #if USE_MATTER
   matterSetup();
 #endif
+  net::begin(config);
   web::begin();
   mqtt::begin(config);
   improv::begin();
