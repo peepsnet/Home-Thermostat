@@ -40,6 +40,12 @@ Label each wire as you take it off the old thermostat's sub-base (R, C, Y, G,
 W). If you find a wire on a terminal not in that list (O/B, W2, Y2, Aux, E),
 stop and tell me before wiring, since this firmware doesn't drive those.
 
+## Wiring diagram
+
+![Wiring diagram](wiring-diagram.svg)
+
+**Keep `docs/wiring-diagram.svg` in sync with this file, `src/config.h` and the pin flags in `platformio.ini`.** Whenever a pin, relay or part changes (for example when the touchscreen board arrives and its real pins replace the placeholders), update the SVG in the same PR, then run `python3 scripts/wiring_page.py` to refresh the HTML page.
+
 ## Block diagram
 
 ```

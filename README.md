@@ -7,7 +7,7 @@ thermostat: reads a DS18B20 temperature sensor, drives relays for **Y** (cool),
 **G** (fan) and optionally **W** (heat), and shows up as a **Matter thermostat**
 over Wi-Fi so Apple Home, Google Home, Alexa or Home Assistant can control it.
 
-Wiring, parts list and safety notes: [docs/WIRING.md](docs/WIRING.md).
+Wiring, parts list and safety notes: [docs/WIRING.md](docs/WIRING.md), with a [wiring diagram](docs/wiring-diagram.svg). Update the diagram in the same PR whenever pins or hardware change.
 
 ## Layout
 
