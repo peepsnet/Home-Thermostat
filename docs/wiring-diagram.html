@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thermostat wiring diagram</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:Canvas}
+.s{overflow-x:auto;-webkit-overflow-scrolling:touch}svg{display:block;min-width:640px;width:100%;max-width:900px;height:auto;margin:0 auto}</style>
+</head><body><div class="s"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1130" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" role="img" aria-label="Wiring diagram: ESP32-S3 thermostat with relays Y, G, W, DS18B20, optional SHT31 and touchscreen">
+<!-- Keep in sync with docs/WIRING.md, src/config.h and platformio.ini. Update whenever pins or hardware change. -->
+<style>
+:root{--bg:#fff;--fg:#1d2330;--mut:#5b6475;--box:#f3f5f9;--line:#c3cad6;--ok:#1f7a4d;--ph:#b8620a;--opt:#6b7280;--r:#d1342c;--c:#2f3a4d;--y:#d9a400;--g:#2e9e4f;--w:#8e97a6}
+@media (prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e8ebf2;--mut:#9aa3b5;--box:#1c212b;--line:#3a4252;--ok:#4fcf8c;--ph:#f0a050;--opt:#9aa3b5;--r:#ff6b60;--c:#aab4c8;--y:#f2c230;--g:#5fd17f;--w:#c4cad6}}
+text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-size:17px;font-weight:700}.b{font-weight:700}
+.bx{fill:var(--box);stroke:var(--line);stroke-width:1.5}
+.w{fill:none;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.pl{fill:none;stroke:var(--ph);stroke-width:2.5;stroke-dasharray:6 4}
+.op{stroke:var(--opt);stroke-dasharray:6 4}
+.d{fill:var(--fg)}
+.pin{fill:var(--bg);stroke:var(--fg);stroke-width:2}
+</style>
+<rect width="760" height="1130" fill="var(--bg)"/>
+<text x="20" y="26" class="t">ESP32-S3 thermostat wiring</text>
+<text x="390" y="26" class="m">24 VAC · R, C, Y, G, W · single-stage A/C + electric heat</text>
+
+<!-- HVAC -->
+<rect class="bx" x="40" y="40" width="680" height="76" rx="8"/>
+<text x="54" y="62" class="b">HVAC control board (24 VAC)</text>
+<g class="b" text-anchor="middle"><text x="100" y="103">R</text><text x="210" y="103">C</text><text x="350" y="103">Y</text><text x="470" y="103">G</text><text x="590" y="103">W</text></g>
+<g class="m" text-anchor="middle"><text x="100" y="84">24 V hot</text><text x="210" y="84">common</text><text x="350" y="84">cool</text><text x="470" y="84">fan</text><text x="590" y="84">elec. heat</text></g>
+
+<!-- wires from HVAC -->
+<path class="w" stroke="var(--r)" d="M100 116V200"/>
+<path class="w" stroke="var(--c)" d="M210 116V200"/>
+<path class="w" stroke="var(--y)" d="M350 116V200"/>
+<path class="w" stroke="var(--g)" d="M470 116V200"/>
+<path class="w" stroke="var(--w)" d="M590 116V200"/>
+
+<!-- converter -->
+<rect class="bx" x="50" y="200" width="210" height="110" rx="8"/>
+<text x="62" y="224" class="b">24 VAC → 5 V converter</text>
+<text x="62" y="244" class="m">isolated, ≥ 500 mA</text>
+<text x="100" y="268" class="m" text-anchor="middle">AC in</text><text x="210" y="268" class="m" text-anchor="middle">AC in</text>
+<circle class="pin" cx="100" cy="200" r="5"/><circle class="pin" cx="210" cy="200" r="5"/>
+<text x="100" y="296" class="b" text-anchor="middle" fill="var(--r)" style="fill:var(--r)">5V+</text>
+<text x="190" y="296" class="b" text-anchor="middle">5V−</text>
+
+<!-- relay module -->
+<rect class="bx" x="290" y="200" width="430" height="140" rx="8"/>
+<text x="304" y="224" class="b">Relay module (opto, 3.3 V trigger)</text>
+<text x="304" y="244" class="m">NO contacts only</text>
+<g class="b" text-anchor="middle">
+<text x="350" y="272">K1 · Y</text><text x="470" y="272">K2 · G</text><text x="590" y="272">K3 · W</text></g>
+<g class="m" text-anchor="middle">
+<text x="350" y="290">NO ↑</text><text x="470" y="290">NO ↑</text><text x="590" y="290">NO ↑</text>
+<text x="670" y="272">K4 · O/B</text><text x="670" y="290">unused</text></g>
+<g class="pin"><circle cx="350" cy="200" r="5"/><circle cx="470" cy="200" r="5"/><circle cx="590" cy="200" r="5"/></g>
+<!-- COM flags -->
+<g text-anchor="middle" class="b">
+<rect x="318" y="316" width="30" height="20" rx="10" fill="var(--r)"/><rect x="438" y="316" width="30" height="20" rx="10" fill="var(--r)"/><rect x="558" y="316" width="30" height="20" rx="10" fill="var(--r)"/>
+<g style="fill:#fff;font-size:12.5px"><text x="333" y="330" style="fill:#fff">R</text><text x="453" y="330" style="fill:#fff">R</text><text x="573" y="330" style="fill:#fff">R</text></g></g>
+<!-- relay VCC flags -->
+<text x="304" y="312" class="m">Power: VCC 5 V + GND from converter</text>
+<!-- IN wires -->
+<path class="w" stroke="var(--fg)" d="M375 340V470M495 340V470M615 340V470"/>
+<g class="pin"><circle cx="375" cy="340" r="4"/><circle cx="495" cy="340" r="4"/><circle cx="615" cy="340" r="4"/></g>
+<g class="m"><text x="381" y="400">IN1</text><text x="501" y="400">IN2</text><text x="621" y="400">IN3</text></g>
+
+<!-- converter to ESP -->
+<path class="w" stroke="var(--r)" d="M100 310V470"/>
+<path class="w" stroke="var(--c)" d="M190 310V470"/>
+
+<!-- ESP32 -->
+<rect class="bx" x="50" y="470" width="670" height="250" rx="8"/>
+<text x="64" y="500" class="t">ESP32-S3-DevKitC-1</text>
+<text x="64" y="520" class="m">Matter + Wi-Fi. Flash the board over USB before connecting to HVAC.</text>
+<text x="64" y="548" class="m">On-board: GPIO0 BOOT button (hold 5 s = clear Matter pairing)</text>
+<text x="64" y="566" class="m">On-board: GPIO48 status LED (GPIO38 on some revisions)</text>
+<text x="64" y="584" class="m">GPIO7 O/B reserved, driven off · avoid 0/3/45/46, 19/20, 26–37</text>
+<g class="pin"><circle cx="100" cy="470" r="5"/><circle cx="190" cy="470" r="5"/><circle cx="375" cy="470" r="5"/><circle cx="495" cy="470" r="5"/><circle cx="615" cy="470" r="5"/></g>
+<g class="b"><text x="108" y="462" style="fill:var(--r)">5V</text><text x="198" y="462">GND</text>
+<text x="383" y="462">GPIO4</text><text x="503" y="462">GPIO5</text><text x="623" y="462">GPIO6</text></g>
+
+<text x="64" y="620" class="m">Relays: R terminal also feeds each COM (red R flags). Closing K1/K2/K3 joins R to Y/G/W.</text>
+<!-- bottom pins -->
+<g class="pin"><circle cx="80" cy="720" r="5"/><circle cx="150" cy="720" r="5"/><circle cx="220" cy="720" r="5"/><circle cx="300" cy="720" r="5"/><circle cx="370" cy="720" r="5"/>
+<circle cx="445" cy="720" r="5"/><circle cx="478" cy="720" r="5"/><circle cx="511" cy="720" r="5"/><circle cx="544" cy="720" r="5"/><circle cx="577" cy="720" r="5"/><circle cx="610" cy="720" r="5"/><circle cx="643" cy="720" r="5"/><circle cx="676" cy="720" r="5"/></g>
+<g class="b" text-anchor="middle" style="font-size:12.5px">
+<text x="80" y="706">3V3</text><text x="150" y="706">G15</text><text x="220" y="706">GND</text><text x="300" y="706">G8</text><text x="370" y="706">G9</text></g>
+<g class="b" text-anchor="middle" fill="var(--ph)" style="font-size:11px;fill:var(--ph)">
+<text x="445" y="706">G12</text><text x="478" y="706">G11</text><text x="511" y="706">G10</text><text x="544" y="706">G14</text><text x="577" y="706">G21</text><text x="610" y="706">G16</text><text x="643" y="706">G17</text><text x="676" y="706">G18</text></g>
+
+<!-- DS18B20 -->
+<path class="w" stroke="var(--r)" d="M80 720V830"/><path class="w" stroke="var(--ok)" d="M150 720V830"/><path class="w" stroke="var(--c)" d="M220 720V830"/>
+<rect x="136" y="758" width="28" height="42" rx="3" class="bx"/><text x="170" y="776" class="m">4.7k</text><text x="170" y="792" class="m">to 3V3</text>
+<rect class="bx" x="40" y="830" width="230" height="96" rx="8"/>
+<text x="54" y="854" class="b">DS18B20 temperature</text>
+<g class="m" text-anchor="middle"><text x="80" y="880">VDD</text><text x="150" y="880">DQ</text><text x="220" y="880">GND</text></g>
+<text x="54" y="906" class="m">1-Wire. Keep away from heat.</text>
+
+<!-- SHT31 -->
+<path class="w op" stroke="var(--opt)" d="M300 720V830M370 720V830"/>
+<rect class="bx op" x="285" y="830" width="130" height="96" rx="8" style="stroke:var(--opt);stroke-width:2;stroke-dasharray:6 4"/>
+<text x="296" y="854" class="b">SHT31</text><text x="296" y="872" class="m">optional · 0x44</text>
+<g class="m" text-anchor="middle"><text x="318" y="900">SDA</text><text x="385" y="900">SCL</text></g>
+<text x="296" y="918" class="m" style="font-size:11.5px">3V3 + GND</text>
+
+<!-- Display / touch placeholder -->
+<g class="pl"><path d="M445 720V830M478 720V830M511 720V830M544 720V830M577 720V830M610 720V830M643 720V830M676 720V830"/></g>
+<rect class="pl" x="432" y="830" width="290" height="140" rx="8" fill="var(--box)" fill-opacity=".6"/>
+<text x="444" y="854" class="b" style="fill:var(--ph)">2.8″ touchscreen · PLACEHOLDER</text>
+<text x="444" y="872" class="m">ST7789 240×320 + FT6336 touch</text>
+<g class="m" style="font-size:11px" text-anchor="middle"><text x="445" y="896">CLK</text><text x="478" y="896">MO</text><text x="511" y="896">CS</text><text x="544" y="896">DC</text><text x="577" y="896">RST</text><text x="610" y="896">BL</text><text x="643" y="896">TI</text><text x="676" y="896">TR</text></g>
+<text x="444" y="920" class="m">TI/TR = touch INT/RST (I2C 8/9)</text>
+<text x="444" y="938" class="m">Pins unconfirmed until the board arrives.</text>
+<text x="444" y="956" class="m">Relay + DS18B20 pins may change too.</text>
+
+<!-- Legend -->
+<text x="20" y="1010" class="t">Legend</text>
+<path class="w" stroke="var(--ok)" d="M20 1030h40"/><text x="70" y="1035">Confirmed (docs/WIRING.md, src/config.h)</text>
+<path class="w" stroke="var(--ph)" stroke-dasharray="6 4" d="M20 1054h40"/><text x="70" y="1059">Placeholder, unconfirmed (touchscreen board)</text>
+<path class="w" stroke="var(--opt)" stroke-dasharray="6 4" d="M20 1078h40"/><text x="70" y="1083">Optional part</text>
+<rect x="400" y="1018" width="30" height="20" rx="10" fill="var(--r)"/><text x="415" y="1032" text-anchor="middle" style="fill:#fff;font-size:12.5px;font-weight:700">R</text>
+<text x="440" y="1033">= wired to the R terminal</text>
+<text x="20" y="1112" class="m">Safety: kill HVAC power first. Use NO contacts so an unpowered controller leaves the HVAC off. See docs/WIRING.md.</text>
+</svg>
+</div></body></html>
