@@ -7,6 +7,8 @@ touchscreen board's pinout.
 
 Open `kicad/thermostat.kicad_pro` in KiCad 7 or newer (written with 7.0, KiCad 10 upgrades it on open).
 
+![Board preview](pcb-preview.png)
+
 ## What is on the board
 
 | Block | Parts |
