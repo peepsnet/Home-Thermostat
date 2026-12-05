@@ -1,0 +1,6 @@
+logs/
+*.bak
+*-backups/
+_autosave-*
+fp-info-cache
+*.lck

@@ -4,7 +4,7 @@
 <title>Thermostat wiring diagram</title>
 <style>:root{color-scheme:light dark}body{margin:0;background:Canvas}
 .s{overflow-x:auto;-webkit-overflow-scrolling:touch}svg{display:block;min-width:640px;width:100%;max-width:900px;height:auto;margin:0 auto}</style>
-</head><body><div class="s"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1130" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" role="img" aria-label="Wiring diagram: ESP32-S3 thermostat with relays Y, G, W, DS18B20, optional SHT31 and touchscreen">
+</head><body><div class="s"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1130" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" role="img" aria-label="Wiring diagram: ESP32-S3 thermostat on the carrier PCB with relays Y, G, W, DS18B20, optional SHT31 and touchscreen">
 <!-- Keep in sync with docs/WIRING.md, src/config.h and platformio.ini. Update whenever pins or hardware change. -->
 <style>
 :root{--bg:#fff;--fg:#1d2330;--mut:#5b6475;--box:#f3f5f9;--line:#c3cad6;--ok:#1f7a4d;--ph:#b8620a;--opt:#6b7280;--r:#d1342c;--c:#2f3a4d;--y:#d9a400;--g:#2e9e4f;--w:#8e97a6}
@@ -36,33 +36,33 @@ text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-s
 
 <!-- converter -->
 <rect class="bx" x="50" y="200" width="210" height="110" rx="8"/>
-<text x="62" y="224" class="b">24 VAC → 5 V converter</text>
-<text x="62" y="244" class="m">isolated, ≥ 500 mA</text>
+<text x="62" y="224" class="b">24 VAC → 5 V buck (on PCB)</text>
+<text x="62" y="244" class="m">PTC + TVS + bridge + LM2576HV-5.0
 <text x="100" y="268" class="m" text-anchor="middle">AC in</text><text x="210" y="268" class="m" text-anchor="middle">AC in</text>
 <circle class="pin" cx="100" cy="200" r="5"/><circle class="pin" cx="210" cy="200" r="5"/>
-<text x="100" y="296" class="b" text-anchor="middle" fill="var(--r)" style="fill:var(--r)">5V+</text>
+<text x="100" y="296" class="b" text-anchor="middle" fill="var(--r)" style="fill:var(--r)">5V+ (J2 pin 1)</text>
 <text x="190" y="296" class="b" text-anchor="middle">5V−</text>
 
 <!-- relay module -->
 <rect class="bx" x="290" y="200" width="430" height="140" rx="8"/>
-<text x="304" y="224" class="b">Relay module (opto, 3.3 V trigger)</text>
-<text x="304" y="244" class="m">NO contacts only</text>
+<text x="304" y="224" class="b">Relays on PCB: 4× Omron G5Q-1A4 DC5</text>
+<text x="304" y="244" class="m">NO contacts only · 2N7002 drivers, 10k pull-downs
 <g class="b" text-anchor="middle">
 <text x="350" y="272">K1 · Y</text><text x="470" y="272">K2 · G</text><text x="590" y="272">K3 · W</text></g>
 <g class="m" text-anchor="middle">
 <text x="350" y="290">NO ↑</text><text x="470" y="290">NO ↑</text><text x="590" y="290">NO ↑</text>
-<text x="670" y="272">K4 · O/B</text><text x="670" y="290">unused</text></g>
+<text x="670" y="272">K4 · O/B</text><text x="670" y="290">spare, GPIO7</text></g>
 <g class="pin"><circle cx="350" cy="200" r="5"/><circle cx="470" cy="200" r="5"/><circle cx="590" cy="200" r="5"/></g>
 <!-- COM flags -->
 <g text-anchor="middle" class="b">
 <rect x="318" y="316" width="30" height="20" rx="10" fill="var(--r)"/><rect x="438" y="316" width="30" height="20" rx="10" fill="var(--r)"/><rect x="558" y="316" width="30" height="20" rx="10" fill="var(--r)"/>
 <g style="fill:#fff;font-size:12.5px"><text x="333" y="330" style="fill:#fff">R</text><text x="453" y="330" style="fill:#fff">R</text><text x="573" y="330" style="fill:#fff">R</text></g></g>
 <!-- relay VCC flags -->
-<text x="304" y="312" class="m">Power: VCC 5 V + GND from converter</text>
+<text x="304" y="312" class="m">Coils on the 5 V rail, active-high (RELAY_ACTIVE_LOW 0)
 <!-- IN wires -->
 <path class="w" stroke="var(--fg)" d="M375 340V470M495 340V470M615 340V470"/>
 <g class="pin"><circle cx="375" cy="340" r="4"/><circle cx="495" cy="340" r="4"/><circle cx="615" cy="340" r="4"/></g>
-<g class="m"><text x="381" y="400">IN1</text><text x="501" y="400">IN2</text><text x="621" y="400">IN3</text></g>
+<g class="m"><text x="381" y="400">J2 pin 4</text><text x="501" y="400">J2 pin 5</text><text x="621" y="400">J2 pin 6</text></g>
 
 <!-- converter to ESP -->
 <path class="w" stroke="var(--r)" d="M100 310V470"/>
@@ -70,7 +70,7 @@ text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-s
 
 <!-- ESP32 -->
 <rect class="bx" x="50" y="470" width="670" height="250" rx="8"/>
-<text x="64" y="500" class="t">ESP32-S3-DevKitC-1</text>
+<text x="64" y="500" class="t">ESP32-S3 board (wired to PCB header J2)</text>
 <text x="64" y="520" class="m">Matter + Wi-Fi. Flash the board over USB before connecting to HVAC.</text>
 <text x="64" y="548" class="m">On-board: GPIO0 BOOT button (hold 5 s = clear Matter pairing)</text>
 <text x="64" y="566" class="m">On-board: GPIO48 status LED (GPIO38 on some revisions)</text>
@@ -79,7 +79,7 @@ text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-s
 <g class="b"><text x="108" y="462" style="fill:var(--r)">5V</text><text x="198" y="462">GND</text>
 <text x="383" y="462">GPIO4</text><text x="503" y="462">GPIO5</text><text x="623" y="462">GPIO6</text></g>
 
-<text x="64" y="620" class="m">Relays: R terminal also feeds each COM (red R flags). Closing K1/K2/K3 joins R to Y/G/W.</text>
+<text x="64" y="620" class="m">Relays: R (through a 1.5 A PTC) feeds each COM (red R flags). Closing K1/K2/K3 joins R to Y/G/W. J2 also carries 3V3, 1-Wire, SDA, SCL.</text>
 <!-- bottom pins -->
 <g class="pin"><circle cx="80" cy="720" r="5"/><circle cx="150" cy="720" r="5"/><circle cx="220" cy="720" r="5"/><circle cx="300" cy="720" r="5"/><circle cx="370" cy="720" r="5"/>
 <circle cx="445" cy="720" r="5"/><circle cx="478" cy="720" r="5"/><circle cx="511" cy="720" r="5"/><circle cx="544" cy="720" r="5"/><circle cx="577" cy="720" r="5"/><circle cx="610" cy="720" r="5"/><circle cx="643" cy="720" r="5"/><circle cx="676" cy="720" r="5"/></g>
@@ -120,6 +120,6 @@ text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-s
 <path class="w" stroke="var(--opt)" stroke-dasharray="6 4" d="M20 1078h40"/><text x="70" y="1083">Optional part</text>
 <rect x="400" y="1018" width="30" height="20" rx="10" fill="var(--r)"/><text x="415" y="1032" text-anchor="middle" style="fill:#fff;font-size:12.5px;font-weight:700">R</text>
 <text x="440" y="1033">= wired to the R terminal</text>
-<text x="20" y="1112" class="m">Safety: kill HVAC power first. Use NO contacts so an unpowered controller leaves the HVAC off. See docs/WIRING.md.</text>
+<text x="20" y="1112" class="m">PCB source: hardware/kicad. Safety: kill HVAC power first. Use NO contacts so an unpowered controller leaves the HVAC off. See docs/WIRING.md.</text>
 </svg>
 </div></body></html>
