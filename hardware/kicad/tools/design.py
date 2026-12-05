@@ -102,7 +102,7 @@ C.append(comp("J2", "Connector_Generic:Conn_01x10", "MCU board",
               "Connector_PinHeader_2.54mm:PinHeader_1x10_P2.54mm_Vertical",
               {"1": "+5V_MCU", "2": "GND", "3": "+3V3", "4": "RLY_Y", "5": "RLY_G",
                "6": "RLY_W", "7": "RLY_OB", "8": "ONEWIRE", "9": "SDA", "10": "SCL"},
-              sch=(40, 330), pcb=(106, 8, 0)))
+              sch=(40, 330), pcb=(106, 11, 0)))
 C.append(comp("J3", "Connector_Generic:Conn_01x03", "DS18B20 GND/DQ/VDD",
               "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
               {"1": "GND", "2": "ONEWIRE", "3": "+3V3"}, sch=(130, 330), pcb=(106, 42, 0)))
@@ -112,9 +112,9 @@ C.append(comp("J4", "Connector_Generic:Conn_01x04", "SHT31 GND/3V3/SDA/SCL",
 C.append(comp("R5", "Device:R", "4.7k", R0603, {"1": "ONEWIRE", "2": "+3V3"},
               sch=(300, 330), pcb=(100, 45, 90)))
 C.append(comp("R6", "Device:R", "4.7k", R0603, {"1": "SDA", "2": "+3V3"},
-              sch=(340, 330), pcb=(100, 60, 90)))
+              sch=(340, 330), pcb=(101, 60, 90)))
 C.append(comp("R7", "Device:R", "4.7k", R0603, {"1": "SCL", "2": "+3V3"},
-              sch=(380, 330), pcb=(98, 60, 90)))
+              sch=(380, 330), pcb=(97.5, 60, 90)))
 
 for n, (x, y) in enumerate([(3.5, 3.5), (108.5, 3.5), (3.5, 74.5), (108.5, 74.5)], 1):
     C.append(comp("H%d" % n, "Mechanical:MountingHole", "M3",

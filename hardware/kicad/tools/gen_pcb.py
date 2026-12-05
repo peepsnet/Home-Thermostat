@@ -11,7 +11,12 @@ import pcbnew
 from pcbnew import FromMM as mm
 
 sys.path.insert(0, str(Path(__file__).parent))
-from design import C, BOARD, WIDTHS  # noqa: E402
+from design import C, BOARD, WIDTHS, POWER_NETS  # noqa: E402
+
+
+def nn(n):
+    return n if n in POWER_NETS else '/' + n
+
 
 FPDIR = "/usr/share/kicad/footprints/"
 OUT = sys.argv[1]
@@ -58,6 +63,12 @@ for c in C:
     fp = pcbnew.FootprintLoad(FPDIR + lib + ".pretty", name)
     if fp is None:
         raise SystemExit("missing footprint " + c["fp"])
+    fp.SetFPID(pcbnew.LIB_ID(lib, name))
+    if c["mpn"]:
+        try:
+            fp.SetProperty("MPN", c["mpn"])
+        except Exception:
+            pass
     fp.SetReference(c["ref"])
     fp.SetValue(c["value"])
     x, y, rot = c["pcb"]
@@ -66,7 +77,7 @@ for c in C:
     for pad in fp.Pads():
         n = pad.GetNumber()
         if n in c["pins"]:
-            pad.SetNet(net(c["pins"][n]))
+            pad.SetNet(net(nn(c["pins"][n])))
         elif c["pins"]:
             raise SystemExit("unmapped pad %s.%s" % (c["ref"], n))
     # hide fab/ref clutter: keep reference on silkscreen, value off
@@ -75,9 +86,6 @@ for c in C:
     fp.Reference().SetTextThickness(mm(0.15))
     b.Add(fp)
 
-for nname, w in WIDTHS.items():
-    if nname in nets:
-        nets[nname].SetNetClass(classes[w])
 
 # board outline
 W, H = BOARD
@@ -120,7 +128,7 @@ for i, lab in enumerate(["5V", "GND", "3V3", "Y", "G", "W", "O/B", "1W", "SDA", 
     s.SetTextThickness(mm(0.15))
     s.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_RIGHT)
     b.Add(s)
-silk("R IN 24VAC", 28, 63.2, 0.9)
+silk("R IN 24VAC", 28, 62.2, 0.9)
 silk("5V", 105, 3.2, 0.9)
 
 b.Save(OUT)

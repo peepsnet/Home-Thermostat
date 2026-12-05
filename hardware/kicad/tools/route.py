@@ -26,8 +26,8 @@ by_w = {}
 rest = []
 for n in names:
     key = n.strip('"')
-    if key in WIDTHS and WIDTHS[key] != 0.3:
-        by_w.setdefault(WIDTHS[key], []).append(n)
+    if key.lstrip('/') in WIDTHS and WIDTHS[key.lstrip('/')] != 0.3:
+        by_w.setdefault(WIDTHS[key.lstrip('/')], []).append(n)
     else:
         rest.append(n)
 txt = txt.replace(default_nets, " ".join(rest), 1)
@@ -72,7 +72,7 @@ for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
     z.SetNet(gnd)
     z.SetMinThickness(mm(0.25))
     z.SetLocalClearance(mm(0.3))
-    z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
+    z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
     ol = z.Outline()
     ol.NewOutline()
     inset = mm(0.5)
