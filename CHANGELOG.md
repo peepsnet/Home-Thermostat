@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- Fix boot loop on the Matter build: start Matter before Wi-Fi, so the setup
+  hotspot starting can no longer trigger `Failed to post event 49152` and abort().
+- Fix `IO 4/5/6/7 is not set as GPIO` errors at boot: relay pins are now set
+  to their off level and configured as outputs in the right order.
+  (IO 7 is the reserved reversing-valve output, driven off; no hardware needed.)
+
 ## 0.0.1 (unreleased)
 
 - Web UI, Wi-Fi manager with setup hotspot, settings, OTA upload, backup/restore.
