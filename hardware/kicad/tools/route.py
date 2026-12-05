@@ -18,7 +18,7 @@ import re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from design import WIDTHS  # noqa: E402
 txt = open(dsn).read()
-m = re.search(r'\(class kicad_default "" ([^\n]*?)\n', txt)
+m = re.search(r'\(class kicad_default "" (.*?)\s*\n\s*\(circuit', txt, re.S)
 default_nets = m.group(1)
 # the net list ends before the first "(circuit"; nets may be quoted
 names = re.findall(r'"[^"]*"|[^\s()]+', default_nets)
