@@ -19,6 +19,18 @@ Open `kicad/thermostat.kicad_pro` in KiCad 7 or newer (written with 7.0, KiCad 1
 | Relays | K1 Y, K2 G, K3 W, K4 O/B spare. Omron G5Q-1A4 DC5, NO contacts. Q1-Q4 2N7002 drivers, R1-R4 10 k pull-downs, D8-D11 flyback |
 | Sensors | J3 DS18B20 (GND, DQ, VDD) with R5 4.7 k pull-up, J4 SHT31 (GND, 3V3, SDA, SCL) with R6/R7 pull-ups |
 
+## Relay part number (read this before ordering)
+
+Buy **Omron G5Q-1A4 DC5** ([Digi-Key](https://www.digikey.com/en/products/detail/omron-electronics-inc-emc-div/G5Q-1A4-DC5/1815721)).
+In Omron's naming "DC5" is the **coil**: 5 VDC, 40 mA, 125 ohm. The relay's
+contacts are separate and switch AC or DC. Per the datasheet (SPST-NO, resistive
+load): 10 A at 125 VAC, 3 A at 250 VAC, 5 A at 30 VDC, so a 24 VAC contactor or
+heat-strip sequencer is well within rating. The datasheet gives no explicit
+24 VAC figure, but 24 V is below every listed AC rating.
+**Do not buy a DC24 (24 VDC coil) version**, e.g. G5Q-1A4 DC24: its coil needs
+24 V and will not pull in from this board's 5 V rail. Only the DC5 type works.
+(The G5Q-1A4-EU DC5 variant is also fine.)
+
 ## J2: wires to the MCU board
 
 | J2 pin | Signal | Default GPIO |
