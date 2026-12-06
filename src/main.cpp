@@ -584,6 +584,10 @@ void setup() {
   // (such as the setup hotspot starting) that arrives before the CHIP stack
   // is initialised makes it abort() ("Failed to post event 49152").
 #if USE_MATTER
+  // ...but the Arduino Wi-Fi driver must be initialised first (STA mode only,
+  // no hotspot yet), or Matter creates the default netifs and the hotspot
+  // later fails with "esp_netif_create_default_wifi_ap ... (netif)".
+  net::prepare();
   matterSetup();
 #endif
   net::begin(config);

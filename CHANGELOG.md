@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 (unreleased)
+
+- Fix crash after Matter starts (`esp_netif_create_default_wifi_ap` assert,
+  "duplicate key"): Wi-Fi is now initialised in STA mode before Matter, as the
+  Arduino Matter examples do, and the setup hotspot starts only after Matter.
+
 ## 0.1.1 (unreleased)
 
 - Fix boot loop on the Matter build: start Matter before Wi-Fi, so the setup

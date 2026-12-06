@@ -9,6 +9,8 @@
 
 namespace net {
 
+// Call before Matter.begin(): initialises Wi-Fi in STA mode, no hotspot.
+void prepare();
 void begin(const AppConfig& cfg);
 void loop(uint32_t nowMs);
 
