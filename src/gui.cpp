@@ -330,7 +330,8 @@ void buildHome() {
   lv_obj_set_style_pad_column(icons, 10, 0);
   lv_obj_remove_flag(icons, LV_OBJ_FLAG_SCROLLABLE);
   lUpd = label(icons, LV_SYMBOL_DOWNLOAD, &lv_font_montserrat_14, C_WARN);
-  lv_obj_add_flag(lUpd, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(lUpd, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_ext_click_area(lUpd, 12);
   lv_obj_add_event_cb(lUpd, openSystemCb, LV_EVENT_CLICKED, nullptr);
   lWifi = label(icons, LV_SYMBOL_WIFI, &lv_font_montserrat_14, C_DIM);
