@@ -116,9 +116,9 @@ bool touchRead(int32_t& x, int32_t& y) {
   // rx, ry are now in the panel's own portrait frame; turn them into the
   // frame of the rotation the user picked (quarter turns clockwise).
   switch (appliedRot) {
-    case 1: x = DISP_H - 1 - ry; y = rx; break;
+    case 1: x = ry; y = DISP_W - 1 - rx; break;
     case 2: x = DISP_W - 1 - rx; y = DISP_H - 1 - ry; break;
-    case 3: x = ry; y = DISP_W - 1 - rx; break;
+    case 3: x = DISP_H - 1 - ry; y = rx; break;
     default: x = rx; y = ry; break;
   }
   return true;
