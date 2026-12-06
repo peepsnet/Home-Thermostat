@@ -248,10 +248,18 @@ static MatterThermostat::ThermostatMode_t toMatter(Mode m) {
 // The heat sequence is fixed when Matter starts, so changing "heat installed"
 // takes effect in Matter after a restart (the web UI says so).
 static bool matterHeat = false;
-// Matter's thermostat starts with its own defaults (24 C / 16 C, off) and
-// writes them back a moment after Matter.begin(). Until this time the local
-// (saved) settings are pushed to Matter and nothing is read back from it.
+// Changes from Matter controllers arrive through the endpoint's callbacks
+// (on the Matter thread) and are applied in matterPoll(). The endpoint's
+// getters are not used: they return a cache that starts at the library's
+// defaults (24 C / 16 C) and was seen to stay there after our own writes,
+// which overwrote the saved setpoints after every boot.
+// Anything that arrives in the first seconds after start-up is Matter
+// settling, not a user, and is ignored; then the saved settings are pushed.
 static uint32_t matterSyncUntil = 0;
+static bool matterSynced = false;
+static volatile bool mPendMode = false, mPendCool = false, mPendHeat = false;
+static volatile int mNewMode = 0;
+static volatile float mNewCool = 0, mNewHeat = 0;
 
 static void matterPushSettings() {
   if (!matterStat.setMode(toMatter(ctlPtr->mode()))) {
@@ -272,6 +280,21 @@ static void matterSetup() {
     matterStat.begin(MatterThermostat::THERMOSTAT_SEQ_OP_COOLING,
                      MatterThermostat::THERMOSTAT_AUTO_MODE_DISABLED);
   }
+  matterStat.onChangeMode([](MatterThermostat::ThermostatMode_t m) {
+    mNewMode = (int)m;
+    mPendMode = true;
+    return true;
+  });
+  matterStat.onChangeCoolingSetpoint([](double c) {
+    mNewCool = (float)c;
+    mPendCool = true;
+    return true;
+  });
+  matterStat.onChangeHeatingSetpoint([](double c) {
+    mNewHeat = (float)c;
+    mPendHeat = true;
+    return true;
+  });
   // A humidity endpoint is only added when an SHT31 is found at boot. Adding
   // one after pairing may need the device to be paired again.
   if (humidity::present()) matterHumidityOn = matterHumidity.begin(50.0);
@@ -285,7 +308,7 @@ static void matterSetup() {
   Serial.println("[wifi] Matter told the setup hotspot is ours");
 #endif
   matterPushSettings();  // local settings (from flash) are the truth at boot
-  matterSyncUntil = millis() + 10000;
+  matterSyncUntil = millis() + 15000;
 
   if (!Matter.isDeviceCommissioned()) {
     Serial.println("[matter] Not commissioned. Add it in Apple Home / Google Home / Home Assistant:");
@@ -305,36 +328,50 @@ static void matterPoll(uint32_t now) {
   net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
   if (!Matter.isDeviceCommissioned()) matterBleAdvertising(!net::connected());
 
-  if ((int32_t)(now - matterSyncUntil) < 0) {
-    matterPushSettings();  // only writes what differs, so cheap
+  if ((int32_t)(now - matterSyncUntil) < 0 || !matterSynced) {
+    mPendMode = mPendCool = mPendHeat = false;  // start-up noise, not a user
+    if ((int32_t)(now - matterSyncUntil) >= 0) {
+      matterSynced = true;
+      matterPushSettings();  // the saved settings are the truth
+      Serial.printf("[matter] synced: mode=%s cool=%.1fF heat=%.1fF\r\n", Controller::modeName(ctlPtr->mode()),
+                    c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()));
+    }
     return;
   }
 
   bool changed = false;
-  const Mode m = fromMatter(matterStat.getMode());
-  if (m != ctlPtr->mode()) {
-    ctlPtr->setMode(m);
-    changed = true;
+  if (mPendMode) {
+    mPendMode = false;
+    const Mode m = fromMatter((MatterThermostat::ThermostatMode_t)mNewMode);
+    if (m != ctlPtr->mode()) {
+      ctlPtr->setMode(m);
+      changed = true;
+    }
   }
   // Setpoints from Matter are rounded to a half degree; if that moved them,
   // the rounded values are sent back so Matter shows what is really used.
   bool snapped = false;
-  const float cool = (float)matterStat.getCoolingSetpoint();
-  if (fabsf(cool - ctlPtr->coolSetpoint()) > 0.01f) {
+  if (mPendCool) {
+    mPendCool = false;
+    const float cool = mNewCool;
     const float s = thermo::snapC(cool, config.unitsF);
-    ctlPtr->setCoolSetpoint(s);
-    snapped |= fabsf(s - cool) > 0.01f;
-    changed = true;
-  }
-  if (matterHeat) {
-    const float heat = (float)matterStat.getHeatingSetpoint();
-    if (fabsf(heat - ctlPtr->heatSetpoint()) > 0.01f) {
-      const float s = thermo::snapC(heat, config.unitsF);
-      ctlPtr->setHeatSetpoint(s);
-      snapped |= fabsf(s - heat) > 0.01f;
+    if (fabsf(s - ctlPtr->coolSetpoint()) > 0.01f) {
+      ctlPtr->setCoolSetpoint(s);
       changed = true;
     }
+    snapped |= fabsf(s - cool) > 0.02f;
   }
+  if (mPendHeat && matterHeat) {
+    mPendHeat = false;
+    const float heat = mNewHeat;
+    const float s = thermo::snapC(heat, config.unitsF);
+    if (fabsf(s - ctlPtr->heatSetpoint()) > 0.01f) {
+      ctlPtr->setHeatSetpoint(s);
+      changed = true;
+    }
+    snapped |= fabsf(s - heat) > 0.02f;
+  }
+  if (snapped && !changed) matterPushSettings();
   if (changed) {
     if (snapped) matterPushSettings();
     schedule::onManualSetpointChange();
