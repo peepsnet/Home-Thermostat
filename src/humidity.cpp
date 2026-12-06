@@ -8,6 +8,12 @@
 namespace humidity {
 namespace {
 
+#if SENSOR_I2C_BUS == 1
+TwoWire& bus = Wire1;
+#else
+TwoWire& bus = Wire;
+#endif
+
 uint8_t addr = 0;
 bool pending = false;
 uint32_t requestedAt = 0, lastStart = 0, lastGood = 0, lastProbe = 0;
@@ -23,16 +29,16 @@ uint8_t crc8(const uint8_t* d, int n) {
 }
 
 bool command(uint16_t cmd) {
-  Wire.beginTransmission(addr);
-  Wire.write(cmd >> 8);
-  Wire.write(cmd & 0xFF);
-  return Wire.endTransmission() == 0;
+  bus.beginTransmission(addr);
+  bus.write(cmd >> 8);
+  bus.write(cmd & 0xFF);
+  return bus.endTransmission() == 0;
 }
 
 void probe() {
   for (uint8_t a : {0x44, 0x45}) {
-    Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0) {
+    bus.beginTransmission(a);
+    if (bus.endTransmission() == 0) {
       addr = a;
       Serial.printf("[sht31] found at 0x%02X\r\n", a);
       return;
@@ -45,8 +51,8 @@ void probe() {
 
 void begin() {
 #if PIN_I2C_SDA >= 0 && PIN_I2C_SCL >= 0
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
-  Wire.setTimeOut(20);
+  bus.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
+  bus.setTimeOut(20);
   probe();
 #endif
 }
@@ -64,11 +70,11 @@ bool poll(uint32_t now) {
     if (now - requestedAt < 20) return false;
     pending = false;
     uint8_t d[6];
-    if (Wire.requestFrom(addr, (uint8_t)6) != 6) {
+    if (bus.requestFrom(addr, (uint8_t)6) != 6) {
       addr = 0;
       return false;
     }
-    for (uint8_t& b : d) b = Wire.read();
+    for (uint8_t& b : d) b = bus.read();
     if (crc8(d, 2) != d[2] || crc8(d + 3, 2) != d[5]) return false;
     const uint16_t rawT = (d[0] << 8) | d[1];
     const uint16_t rawH = (d[3] << 8) | d[4];

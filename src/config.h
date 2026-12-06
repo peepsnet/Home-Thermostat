@@ -52,6 +52,18 @@
 #define PIN_I2C_SCL 9
 #endif
 
+// Which I2C controller the SHT31 uses: 0 = Wire, 1 = Wire1. Boards whose
+// touch panel owns Wire on other pins put the SHT31 on Wire1.
+#ifndef SENSOR_I2C_BUS
+#define SENSOR_I2C_BUS 0
+#endif
+
+// 1 on boards where the devkit RGB LED pin (GPIO48) is wired to something
+// else (e.g. a touch interrupt).
+#ifndef NO_RGB_LED
+#define NO_RGB_LED 0
+#endif
+
 // Most cheap "5V relay module" boards switch ON when their IN pin is pulled
 // LOW. Set to 0 for modules (or MOSFET/SSR drivers) that are active HIGH.
 #ifndef RELAY_ACTIVE_LOW

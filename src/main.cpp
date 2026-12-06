@@ -71,8 +71,9 @@ static void writeRelay(uint8_t pin, bool on) {
 }
 
 static void relaysInit() {
-  const uint8_t pins[] = {PIN_RELAY_Y, PIN_RELAY_G, PIN_RELAY_W, PIN_RELAY_OB};
-  for (uint8_t p : pins) {
+  const int pins[] = {PIN_RELAY_Y, PIN_RELAY_G, PIN_RELAY_W, PIN_RELAY_OB};
+  for (int p : pins) {
+    if (p < 0) continue;  // not wired on this board
     // Set the output latch first (the IDF call works before the pin is a
     // GPIO in the Arduino sense), then enable the driver, so no glitch ON.
     gpio_set_level((gpio_num_t)p, (RELAY_ACTIVE_LOW ? 1 : 0));
@@ -409,7 +410,7 @@ void requestReboot(uint32_t delayMs) {
 // Status LED (on-board RGB, boards without a display)
 // ---------------------------------------------------------------------------
 static void updateLed(uint32_t now) {
-#ifdef RGB_BUILTIN
+#if defined(RGB_BUILTIN) && !NO_RGB_LED
   static uint32_t last = 0;
   if (now - last < 250) return;
   last = now;

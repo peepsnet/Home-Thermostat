@@ -40,7 +40,17 @@
   <p class="version" id="version">Loading version…</p>
 
   <div class="card">
-    <h2>Matter firmware (recommended)</h2>
+    <h2>Touchscreen firmware (2.8" PanelLan board)</h2>
+    <p>For the PanelLan ZX2D80CE02S 2.8" touchscreen (also sold as SC05_X / WT32S3-28S PRO). Matter, the web page and the on-screen thermostat.</p>
+    <esp-web-install-button manifest="manifest-touch28.json">
+      <button slot="activate">Install touchscreen firmware</button>
+      <span slot="unsupported" class="warn">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="warn">Flashing needs a secure (https) page.</span>
+    </esp-web-install-button>
+  </div>
+
+  <div class="card">
+    <h2>Matter firmware (plain ESP32-S3 board, no screen)</h2>
     <p>Works with Apple Home, Google Home, Alexa and Home Assistant through Matter, plus the built-in web page.</p>
     <esp-web-install-button manifest="manifest-matter.json">
       <button slot="activate">Install Matter firmware</button>
@@ -51,7 +61,7 @@
 
   <div class="card">
     <h2>Standalone firmware</h2>
-    <p>Same thermostat without Matter: web page, touchscreen and optional MQTT for Home Assistant.</p>
+    <p>Same thermostat without Matter or screen: web page and optional MQTT for Home Assistant.</p>
     <esp-web-install-button manifest="manifest-standalone.json">
       <button slot="activate">Install standalone firmware</button>
       <span slot="unsupported" class="warn">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>

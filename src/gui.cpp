@@ -79,7 +79,10 @@ void touchBegin() {
 #if TOUCH_INT >= 0
   pinMode(TOUCH_INT, INPUT_PULLUP);
 #endif
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);  // no-op if the SHT31 code already started it
+#if TOUCH_RST < 0
+  delay(200);  // touch chip reset shared with the panel's reset: let it boot
+#endif
+  Wire.begin(TOUCH_SDA, TOUCH_SCL, 400000);  // no-op if the SHT31 code already started it
   Wire.setTimeOut(20);
   Wire.beginTransmission(touchAddr());
   touchOk = Wire.endTransmission() == 0;
