@@ -66,16 +66,33 @@ static inline float f2c(float f) { return (f - 32.0f) * 5.0f / 9.0f; }
 // ---------------------------------------------------------------------------
 // Relays
 // ---------------------------------------------------------------------------
-static void writeRelay(uint8_t pin, bool on) {
-  digitalWrite(pin, (on != (bool)RELAY_ACTIVE_LOW) ? HIGH : LOW);
+// Relay polarity comes from the settings (relayActiveLow). It is read once at
+// boot; a change saves and restarts so the relays never flip mid-run.
+static bool relayLow = RELAY_ACTIVE_LOW != 0;
+static const int relayPins[] = {PIN_RELAY_Y, PIN_RELAY_G, PIN_RELAY_W, PIN_RELAY_OB};
+
+static void writeRelay(int pin, bool on) {
+  if (pin < 0) return;
+  digitalWrite(pin, (on != relayLow) ? HIGH : LOW);
+}
+
+// Before the settings are loaded the polarity is unknown, so the pins are
+// left floating: an active-low module input with nothing driving it is off,
+// and the active-high drivers have pull-downs.
+static void relaysFloat() {
+  for (int p : relayPins) {
+    if (p >= 0) pinMode(p, INPUT);
+  }
 }
 
 static void relaysInit() {
-  const uint8_t pins[] = {PIN_RELAY_Y, PIN_RELAY_G, PIN_RELAY_W, PIN_RELAY_OB};
-  for (uint8_t p : pins) {
+  relayLow = config.relayActiveLow;
+  Serial.printf("[relay] %s relays\r\n", relayLow ? "active-low" : "active-high");
+  for (int p : relayPins) {
+    if (p < 0) continue;  // not wired on this board
     // Set the output latch first (the IDF call works before the pin is a
     // GPIO in the Arduino sense), then enable the driver, so no glitch ON.
-    gpio_set_level((gpio_num_t)p, (RELAY_ACTIVE_LOW ? 1 : 0));
+    gpio_set_level((gpio_num_t)p, relayLow ? 1 : 0);
     pinMode(p, OUTPUT);
     writeRelay(p, false);
   }
@@ -289,6 +306,16 @@ void setFanAlwaysOn(bool on) {
 }
 
 bool configChanged() {
+  if (config.relayActiveLow != relayLow) {
+    // Relay type changed: everything off, save, restart with the new polarity.
+    applyOutputs(Outputs());
+    maintenance = true;  // keep them off until the restart
+    relaysFloat();
+    const bool ok = settings::save(config);
+    Serial.println("[relay] relay type changed, restarting");
+    requestReboot(1500);
+    return ok;
+  }
   ctlPtr->applySettings(controllerSettings(ctlPtr->coolSetpoint(), ctlPtr->heatSetpoint()));
   net::reconfigure(config);
   mqtt::reconfigure(config);
@@ -409,7 +436,7 @@ void requestReboot(uint32_t delayMs) {
 // Status LED (on-board RGB, boards without a display)
 // ---------------------------------------------------------------------------
 static void updateLed(uint32_t now) {
-#ifdef RGB_BUILTIN
+#if defined(RGB_BUILTIN) && !NO_RGB_LED
   static uint32_t last = 0;
   if (now - last < 250) return;
   last = now;
@@ -561,13 +588,14 @@ static void pollSerial(uint32_t now) {
 
 // ---------------------------------------------------------------------------
 void setup() {
-  relaysInit();  // first thing: everything off
+  relaysFloat();  // first thing: relays undriven (off) until the polarity is known
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   Serial.begin(115200);
   delay(200);
   Serial.printf("\r\nHome Thermostat %s (%s, %s) starting\r\n", FW_VERSION, FW_VARIANT, FW_COMMIT);
 
   settings::load(config);
+  relaysInit();
   static Controller controller(controllerSettings(DEFAULT_COOL_SETPOINT_C, DEFAULT_HEAT_SETPOINT_C));
   ctlPtr = &controller;
 

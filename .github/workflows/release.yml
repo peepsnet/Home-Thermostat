@@ -48,7 +48,7 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - run: pio test -e native
-      - run: pio run -e esp32s3-matter -e esp32s3-standalone
+      - run: pio run -e esp32s3-matter -e esp32s3-standalone -e esp32s3-touch28
 
       - name: Commit and tag
         run: |

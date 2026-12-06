@@ -121,6 +121,8 @@ progress{width:100%}
  <div class="card"><h2>Equipment</h2>
   <label><input type="checkbox" name="heatEnabled">Heat installed (W wire)</label>
   <label><input type="checkbox" name="fanWithHeat">Run the fan with heat (electric heat strips)</label>
+  <div class="f"><div><label>Relay type</label><select name="relayActiveLow"><option value="1">Relay module (on when LOW)</option><option value="0">Transistor driver / carrier PCB (on when HIGH)</option></select>
+   <p class="hint">If the wrong type is set, the relays are on when they should be off. Changing it restarts the thermostat.</p></div></div>
  </div>
  <div class="card"><h2>Comfort</h2><div class="f">
   <div><label>Display units</label><select name="unitsF"><option value="1">°F</option><option value="0">°C</option></select></div>
@@ -345,7 +347,7 @@ const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2
 const mh=s=>{const[a,b]=s.split(':').map(Number);return a*60+b};
 async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'),uF=CFG.unitsF;
  $$('.u').forEach(e=>e.textContent=uF?'°F':'°C');const d=c=>+(uF?c*1.8:c).toFixed(1);
- f.heatEnabled.checked=CFG.heatEnabled;f.fanWithHeat.checked=CFG.fanWithHeat;f.unitsF.value=uF?'1':'0';
+ f.heatEnabled.checked=CFG.heatEnabled;f.fanWithHeat.checked=CFG.fanWithHeat;f.relayActiveLow.value=CFG.relayActiveLow?'1':'0';f.unitsF.value=uF?'1':'0';
  f.deadband.value=d(CFG.deadbandC);f.hysteresis.value=d(CFG.hysteresisC);f.offset.value=d(CFG.sensorOffsetC);
  f.minOffMin.value=CFG.minOffS/60;f.minOnMin.value=CFG.minOnS/60;f.fanOverrunS.value=CFG.fanOverrunS;
  f.dayBrightness.value=CFG.dayBrightness;f.nightBrightness.value=CFG.nightBrightness;
@@ -372,7 +374,7 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
 }catch(e){toast(e.message)}}
 $('#sf').tzSel.onchange=e=>{const f=$('#sf');f.timezone.hidden=e.target.value!=='custom';if(e.target.value!=='custom')f.timezone.value=e.target.value};
 $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.value==='1',c=v=>+(uF?v/1.8:v).toFixed(3);
- const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,unitsF:uF,
+ const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,relayActiveLow:f.relayActiveLow.value==='1',unitsF:uF,
   deadbandC:c(+f.deadband.value),hysteresisC:c(+f.hysteresis.value),sensorOffsetC:c(+f.offset.value),
   minOffS:Math.round(+f.minOffMin.value*60),minOnS:Math.round(+f.minOnMin.value*60),fanOverrunS:+f.fanOverrunS.value,
   dayBrightness:+f.dayBrightness.value,nightBrightness:+f.nightBrightness.value,dayStartMin:mh(f.dayStart.value),nightStartMin:mh(f.nightStart.value),

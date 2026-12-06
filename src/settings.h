@@ -10,6 +10,8 @@
 
 #include <vector>
 
+#include "config.h"
+
 constexpr size_t MAX_WIFI_NETWORKS = 5;
 constexpr size_t SCHEDULE_PERIODS = 4;  // per day type (wake, leave, return, sleep)
 
@@ -29,6 +31,10 @@ struct AppConfig {
   // --- Equipment / control ------------------------------------------------
   bool heatEnabled = true;     // W relay allowed (electric heat strips)
   bool fanWithHeat = true;     // G with W (needed for electric heat)
+  // Relay inputs: true = LOW turns a relay on (most 5 V relay modules),
+  // false = HIGH turns it on (transistor/MOSFET drivers, the carrier PCB).
+  // Takes effect after a restart.
+  bool relayActiveLow = RELAY_ACTIVE_LOW != 0;
   float hysteresisC = 0.5f;    // switching band each side of setpoint
   float deadbandC = 2.78f;     // minimum heat-to-cool gap (5 F)
   float sensorOffsetC = 0.0f;  // calibration

@@ -10,6 +10,7 @@ static const char* KEY = "json";
 void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["heatEnabled"] = c.heatEnabled;
   o["fanWithHeat"] = c.fanWithHeat;
+  o["relayActiveLow"] = c.relayActiveLow;
   o["hysteresisC"] = c.hysteresisC;
   o["deadbandC"] = c.deadbandC;
   o["sensorOffsetC"] = c.sensorOffsetC;
@@ -154,6 +155,7 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
 
   c.b("heatEnabled", n.heatEnabled);
   c.b("fanWithHeat", n.fanWithHeat);
+  c.b("relayActiveLow", n.relayActiveLow);
   c.f("hysteresisC", n.hysteresisC, 0.25f, 1.5f);
   c.f("deadbandC", n.deadbandC, 2.5f, 5.6f);  // 4.5-10 F; Matter needs >= 2.5 C
   c.f("sensorOffsetC", n.sensorOffsetC, -5.0f, 5.0f);

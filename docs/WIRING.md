@@ -133,17 +133,33 @@ with `-DRELAY_ACTIVE_LOW=0`.
    comes out within a minute or two.
 5. Keep the old thermostat; it is the fastest way back if anything is off.
 
-## Touchscreen build (`esp32s3-touch28`)
+## Touchscreen build (`esp32s3-touch28`): PanelLan ZX2D80CE02S
 
-This build adds an on-screen thermostat (LVGL) for a 2.8" 240x320 SPI panel
-with capacitive touch. The display, touch and relay pins are build flags in
-the `[env:esp32s3-touch28]` section of `platformio.ini`.
+The 2.8" PanelLan board (also sold as SC05_X / WT32S3-28S PRO) wires its
+screen and touch internally. The thermostat connects to its 8-pin
+**EXT IOs** header:
 
-**The pins there are a placeholder** (bare ST7789 panel on the S3's SPI2
-pins 10-14, FT6336 touch on the shared I2C bus 8/9) until the real board is
-in hand. Ready-made boards wire the screen internally, so their pin list and
-the free pins left for the relays and DS18B20 come from that board's
-schematic. Changing boards means editing only that env.
+| EXT IOs pin | Connect to |
+|---|---|
+| +5V | 5 V supply in (from the 24 VAC to 5 V converter) |
+| GND | Ground (relay module, sensors) |
+| IO10 | DS18B20 data (4.7 kOhm pull-up to 3.3 V) |
+| IO11 | Relay Y (cooling) |
+| IO12 | Relay G (fan) |
+| IO13 | Relay W (heat) |
+| IO14 | SHT31 SDA (optional, 4.7 kOhm pull-up to 3.3 V) |
+| IO21 | SHT31 SCL (optional, 4.7 kOhm pull-up to 3.3 V) |
 
-Supported out of the box: ST7789 or ILI9341 panels (`DISP_PANEL`), FT6336 or
-CST816 touch (`TOUCH_CHIP`). Touch shares the I2C bus with the optional SHT31.
+Notes:
+
+- The header has no 3.3 V pin. The DS18B20, SHT31 and their pull-ups need
+  3.3 V from a small regulator (or the relay board's own 3.3 V rail).
+  Don't pull them up to 5 V: the ESP32-S3 pins are not 5 V tolerant.
+- GPIO 4/5/6 are taken by the on-board RS485 chip, so the relay pins
+  differ from the plain DevKitC build.
+- There is no free ADC pin left for the ambient light sensor, so brightness
+  follows the day/night schedule.
+- Set **Settings > Equipment > Relay type** on the web page before wiring
+  the HVAC: "Relay module" for the usual active-low 5 V modules (default),
+  "Transistor driver / carrier PCB" for the board in `hardware/`. Until
+  it is set the relays stay off at boot either way.
