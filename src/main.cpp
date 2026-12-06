@@ -615,6 +615,12 @@ static void pollSerial(uint32_t now) {
 
 // ---------------------------------------------------------------------------
 void setup() {
+  // Internal RAM (~320 kB) is shared by Wi-Fi, Bluetooth (Matter pairing),
+  // Matter, the screen's DMA buffer and lwIP, and runs out once the web page
+  // is in use. Any ordinary allocation over 64 bytes (screen widgets, JSON,
+  // strings, web server, Matter's own heap use) goes to the 2 MB PSRAM
+  // instead. Drivers that need internal RAM ask for it explicitly.
+  if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0) heap_caps_malloc_extmem_enable(64);
   relaysFloat();  // first thing: relays undriven (off) until the polarity is known
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   Serial.begin(115200);
@@ -652,7 +658,7 @@ void setup() {
   improv::begin();
   gui::begin();  // touchscreen builds only
 
-  printStatus(millis());
+  printStatus(millis());  // includes the [heap] line: RAM left after start-up
   Serial.println("Type 'help' for commands.");
   // Reset (relays drop) if loop() hangs. 15 s instead of the default 5 s:
   // a slow web browser or Wi-Fi hiccup can hold one request a few seconds,

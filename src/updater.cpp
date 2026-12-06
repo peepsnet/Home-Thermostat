@@ -6,6 +6,7 @@
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include <freertos/idf_additions.h>
 
 #include "app.h"
 #include "version.h"
@@ -28,6 +29,8 @@ volatile bool busy = false;     // the worker task is running
 volatile bool installOk = false;
 volatile bool installDone = false;
 SemaphoreHandle_t mtx = nullptr;
+TaskHandle_t workerHandle = nullptr;
+bool workerCaps = false;
 
 // The HTTPS work runs in its own task so a slow or stuck GitHub connection
 // can never hold up loop() (relays, screen, web page) or trip its watchdog.
@@ -165,7 +168,7 @@ void worker(void* arg) {
     Serial.println("[update] " + status);
   }
   busy = false;
-  vTaskDelete(nullptr);
+  vTaskSuspend(nullptr);  // deleted from loop(): a task with a PSRAM stack can't delete itself
 }
 
 }  // namespace
@@ -190,7 +193,12 @@ void loop(uint32_t now, bool autoCheck, bool online) {
     if (installOk) app::requestReboot(1000);
     else app::exitMaintenance();
   }
-  if (!online || busy) return;
+  if (workerHandle && !busy && eTaskGetState(workerHandle) == eSuspended) {  // finished: free its stack
+    if (workerCaps) vTaskDeleteWithCaps(workerHandle);
+    else vTaskDelete(workerHandle);
+    workerHandle = nullptr;
+  }
+  if (!online || busy || workerHandle) return;
   const uint32_t every = retryMs ? retryMs : 24UL * 3600UL * 1000UL;
   if (want == Want::Nothing && autoCheck && (lastCheck == 0 ? now > 60000 : now - lastCheck >= every))
     want = Want::Check;
@@ -211,7 +219,17 @@ void loop(uint32_t now, bool autoCheck, bool online) {
     app::enterMaintenance();  // relays off while flashing
   }
   busy = true;
-  if (xTaskCreate(worker, "updater", 10240, (void*)(intptr_t)w, 1, nullptr) != pdPASS) {
+  // A check only talks to the network, so its stack can live in PSRAM. An
+  // install writes flash (which pauses PSRAM), so it needs an internal stack.
+  BaseType_t made;
+  if (w == Want::Check && heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0)
+    made = xTaskCreatePinnedToCoreWithCaps(worker, "updater", 10240, (void*)(intptr_t)w, 1, &workerHandle,
+                                           tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  else
+    made = xTaskCreate(worker, "updater", 8192, (void*)(intptr_t)w, 1, &workerHandle);
+  workerCaps = made == pdPASS && w == Want::Check && heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0;
+  if (made != pdPASS) {
+    workerHandle = nullptr;
     busy = false;
     installing = false;
     if (w == Want::Install) app::exitMaintenance();
