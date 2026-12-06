@@ -539,6 +539,18 @@ static void debugJson(JsonObject d, uint32_t now) {
   s["chipC"] = temperatureRead();
   s["ambient"] = backlight::ambientPercent();
   s["backlight"] = backlight::level();
+  int rx, ry, tx, ty;
+  uint32_t age;
+  uint8_t rot;
+  if (gui::touchInfo(rx, ry, tx, ty, age, rot)) {
+    JsonObject t = d["touch"].to<JsonObject>();
+    t["rawX"] = rx;
+    t["rawY"] = ry;
+    t["x"] = tx;
+    t["y"] = ty;
+    t["ageS"] = age / 1000;
+    t["rotation"] = rot * 90;
+  }
 }
 
 void stateJson(JsonObject o) {

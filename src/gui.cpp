@@ -97,6 +97,9 @@ void touchBegin() {
   Serial.printf("[gui] Touch controller %s at 0x%02x\r\n", touchOk ? "found" : "NOT found", touchAddr());
 }
 
+int32_t dbgRawX = -1, dbgRawY = -1, dbgX = -1, dbgY = -1;  // last touch, for the web Debugging tab
+uint32_t dbgAt = 0;
+
 bool touchRead(int32_t& x, int32_t& y) {
   if (!touchOk) return false;
   Wire.beginTransmission(touchAddr());
@@ -108,6 +111,8 @@ bool touchRead(int32_t& x, int32_t& y) {
   if ((b[0] & 0x0F) == 0) return false;
   int32_t rx = ((b[1] & 0x0F) << 8) | b[2];
   int32_t ry = ((b[3] & 0x0F) << 8) | b[4];
+  dbgRawX = rx;
+  dbgRawY = ry;
   if (TOUCH_SWAP_XY) std::swap(rx, ry);
   if (TOUCH_FLIP_X) rx = DISP_W - 1 - rx;
   if (TOUCH_FLIP_Y) ry = DISP_H - 1 - ry;
@@ -121,6 +126,9 @@ bool touchRead(int32_t& x, int32_t& y) {
     case 3: x = DISP_H - 1 - ry; y = rx; break;
     default: x = rx; y = ry; break;
   }
+  dbgX = x;
+  dbgY = y;
+  dbgAt = millis();
   return true;
 }
 
@@ -1148,6 +1156,17 @@ void begin() {
   refreshHome();
   show(scrHome);
   Serial.println("[gui] Touchscreen ready");
+}
+
+bool touchInfo(int& rawX, int& rawY, int& x, int& y, uint32_t& ageMs, uint8_t& rotation) {
+  if (!dbgAt) return false;
+  rawX = dbgRawX;
+  rawY = dbgRawY;
+  x = dbgX;
+  y = dbgY;
+  ageMs = millis() - dbgAt;
+  rotation = appliedRot;
+  return true;
 }
 
 void loop(uint32_t now) {

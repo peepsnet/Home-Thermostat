@@ -325,6 +325,7 @@ function renderDebug(d){
  const s=d.system;
  $('#dbgSys').innerHTML='<table>'+row('Wi-Fi signal',s.rssi?s.rssi+' dBm':'not connected')+row('Free memory',(s.heap/1024).toFixed(0)+' KB (lowest '+(s.heapMin/1024).toFixed(0)+' KB)')
   +row('Free PSRAM',(s.psram/1024).toFixed(0)+' KB')+row('Chip temperature',s.chipC.toFixed(1)+' °C')
+  +(d.touch?row('Last touch (raw)',d.touch.rawX+', '+d.touch.rawY+' ('+d.touch.ageS+' s ago)')+row('Last touch (mapped, rotation '+d.touch.rotation+'°)',d.touch.x+', '+d.touch.y):'')
   +row('Light sensor',s.ambient>=0?s.ambient+' %':'none')+row('Backlight',s.backlight+' %')+'</table>'}
 async function poll(){try{S=await api('/api/state');render()}catch(e){$('#net').textContent='Disconnected'}}
 setInterval(poll,3000);poll();
