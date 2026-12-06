@@ -83,6 +83,7 @@ using thermo::Controller;
 using thermo::Mode;
 using thermo::Outputs;
 
+static bool matterRun = false;  // Matter is running (compiled in, switched on, and Wi-Fi is on)
 static TempSensor sensor;
 static float rawDsC = NAN;  // last DS18B20 reading before the calibration offset (debug tab)
 static uint32_t rawDsAt = 0;
@@ -92,6 +93,17 @@ static Controller* ctlPtr = nullptr;
 static Outputs applied;  // what the relays are currently doing
 static bool maintenance = false;
 static uint32_t rebootAt = 0;
+// Wireless settings as they were at boot; changing one of these restarts the thermostat.
+struct RadioBoot {
+  bool wifi, ble, matter, web, mdns, ntp, improv;
+};
+static RadioBoot radioBoot;
+static RadioBoot radioNow(const AppConfig& c) { return {c.wifiOn, c.bleOn, c.matterOn, c.webOn, c.mdnsOn, c.ntpOn, c.improvOn}; }
+static bool radioChanged(const AppConfig& c) {
+  const RadioBoot n = radioNow(c);
+  return n.wifi != radioBoot.wifi || n.ble != radioBoot.ble || n.matter != radioBoot.matter || n.web != radioBoot.web ||
+         n.mdns != radioBoot.mdns || n.ntp != radioBoot.ntp || n.improv != radioBoot.improv;
+}
 
 static inline float c2f(float c) { return c * 9.0f / 5.0f + 32.0f; }
 static inline float f2c(float f) { return (f - 32.0f) * 5.0f / 9.0f; }
@@ -264,6 +276,7 @@ static volatile int mNewMode = 0;
 static volatile float mNewCool = 0, mNewHeat = 0;
 
 static void matterPushSettings() {
+  if (!matterRun) return;
   if (!matterStat.setMode(toMatter(ctlPtr->mode()))) {
     Serial.printf("[matter] mode %s rejected\r\n", Controller::modeName(ctlPtr->mode()));
   }
@@ -321,6 +334,7 @@ static void matterSetup() {
 
 // Pick up changes made from a Matter controller (phone app, hub).
 static void matterPoll(uint32_t now) {
+  if (!matterRun) return;
   static uint32_t lastPoll = 0;
   if (now - lastPoll < 500) return;
   lastPoll = now;
@@ -328,7 +342,7 @@ static void matterPoll(uint32_t now) {
   // With no saved networks of our own, Matter's commissioned Wi-Fi is the
   // connection; don't let the Wi-Fi manager fight it with a hotspot.
   net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
-  if (!Matter.isDeviceCommissioned()) matterBleAdvertising(!net::connected());
+  if (!Matter.isDeviceCommissioned()) matterBleAdvertising(config.bleOn && !net::connected());
 
   if ((int32_t)(now - matterSyncUntil) < 0 || !matterSynced) {
     mPendMode = mPendCool = mPendHeat = false;  // start-up noise, not a user
@@ -384,6 +398,7 @@ static void matterPoll(uint32_t now) {
 }
 
 static void matterReportTemperature(float c, uint32_t now) {
+  if (!matterRun) return;
   static float lastSent = -1000.0f;
   static uint32_t lastSentAt = 0;
   if (fabsf(c - lastSent) >= 0.1f || now - lastSentAt >= MATTER_REPORT_MS) {
@@ -444,6 +459,15 @@ bool configChanged() {
     relaysFloat();
     const bool ok = settings::save(config);
     Serial.println("[relay] relay type or board changed, restarting");
+    requestReboot(1500);
+    return ok;
+  }
+  if (radioChanged(config)) {
+    // A wireless feature was switched on or off: save and restart to apply it.
+    applyOutputs(Outputs());
+    maintenance = true;  // keep the relays off until the restart
+    const bool ok = settings::save(config);
+    Serial.println("[radio] wireless settings changed, restarting");
     requestReboot(1500);
     return ok;
   }
@@ -628,12 +652,13 @@ void stateJson(JsonObject o) {
   if (config.showDebug) debugJson(o["debug"].to<JsonObject>(), now);
 }
 
-bool matterEnabled() { return USE_MATTER; }
+bool matterEnabled() { return matterRun; }
 #if USE_MATTER
-bool matterCommissioned() { return Matter.isDeviceCommissioned(); }
-String matterPairingCode() { return Matter.getManualPairingCode(); }
-String matterQrUrl() { return Matter.getOnboardingQRCodeUrl(); }
+bool matterCommissioned() { return matterRun && Matter.isDeviceCommissioned(); }
+String matterPairingCode() { return matterRun ? Matter.getManualPairingCode() : String(); }
+String matterQrUrl() { return matterRun ? Matter.getOnboardingQRCodeUrl() : String(); }
 void matterDecommission() {
+  if (!matterRun) return;
   applyOutputs(Outputs());
   Matter.decommission();
 }
@@ -864,6 +889,23 @@ static void handleCommand(String line, uint32_t now) {
       return;
     }
     if (sub != "" && sub != "status") printStatus(now);
+  } else if (cmd == "radios") {
+    // Recovery path: "radios on" switches every wireless feature and service back on.
+    if (argL == "on") {
+      config.wifiOn = config.apOn = config.bleOn = config.matterOn = config.webOn = true;
+      config.mdnsOn = config.ntpOn = config.improvOn = true;
+      Serial.println("[radio] all wireless features switched on");
+      app::configChanged();
+      app::requestReboot(500);
+    } else {
+      Serial.printf("wifi=%d hotspot=%d bluetooth=%d matter=%d web=%d mdns=%d ntp=%d improv=%d mqtt=%d updatecheck=%d\r\n",
+                    config.wifiOn, config.apOn, config.bleOn, config.matterOn, config.webOn, config.mdnsOn, config.ntpOn,
+                    config.improvOn, config.mqttEnabled, config.updateCheck);
+      Serial.println("radios on = switch everything back on and restart");
+    }
+  } else if (cmd == "hotspot") {
+    net::restartAp();
+    Serial.printf("hotspot=%s\r\n", net::apActive() ? "on" : "off");
   } else if (cmd == "ip") {
     static const char* modes[] = {"off", "sta", "ap", "ap+sta"};
     const int wm = (int)WiFi.getMode();
@@ -877,7 +919,7 @@ static void handleCommand(String line, uint32_t now) {
     Serial.printf("QR: %s\r\n", Matter.getOnboardingQRCodeUrl().c_str());
 #endif
   } else {
-    Serial.println("commands: status | version | ip | mode off|cool|heat|auto|fan | fan auto|on | cool <F> | heat <F> | wifi <ssid> <password> | pair | reboot");
+    Serial.println("commands: status | version | ip | mode off|cool|heat|auto|fan | fan auto|on | cool <F> | heat <F> | wifi <ssid> <password> | hotspot | radios [on] | pair | reboot");
     Serial.println("testing:  test on [1-30 min] | test temp <F> (or 26.5c, or off) | test lockout | test off | test status");
     Serial.println("          Test mode fakes the room temperature, ends by itself after 30 min at most, and never survives a restart.");
   }
@@ -887,7 +929,11 @@ static void pollSerial(uint32_t now) {
   static String buf;
   while (Serial.available()) {
     String text;  // bytes that are not part of an Improv packet
-    improv::feed((uint8_t)Serial.read(), text);
+    if (config.improvOn) {
+      improv::feed((uint8_t)Serial.read(), text);
+    } else {
+      text = String((char)Serial.read());
+    }
     for (char ch : text) {
       if (ch == '\r' || ch == '\n') {
         handleCommand(buf, now);
@@ -917,6 +963,7 @@ void setup() {
   if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0) mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);
   settings::load(config);
   bootBoard = config.board;
+  radioBoot = radioNow(config);
   board::detect(config.board);
   {
     const board::Board& b = board::get();
@@ -945,11 +992,17 @@ void setup() {
   // ...but the Arduino Wi-Fi driver must be initialised first (STA mode only,
   // no hotspot yet), or Matter creates the default netifs and the hotspot
   // later fails with "esp_netif_create_default_wifi_ap ... (netif)".
-  net::prepare();
-  matterSetup();
+  matterRun = config.matterOn && config.wifiOn;
+  if (matterRun) {
+    net::prepare();
+    matterSetup();
+  } else {
+    Serial.println("[matter] Matter is switched off in Settings > Security");
+  }
 #endif
   net::begin(config);
-  web::begin();
+  if (config.webOn && config.wifiOn) web::begin();
+  else Serial.println("[web] Web page is off");
   mqtt::begin(config);
   improv::begin();
   if (board::get().display) gui::begin();
@@ -1035,9 +1088,9 @@ void loop() {
   // Each step is timed; anything that holds the loop for more than half a
   // second is logged so a slow step shows up in the serial log by name.
   timed("net", [&] { net::loop(now); });
-  timed("web", [] { web::loop(); });
+  if (config.webOn && config.wifiOn) timed("web", [] { web::loop(); });
   timed("mqtt", [&] { mqtt::loop(now); });
-  timed("improv", [&] { improv::loop(now); });
+  if (config.improvOn) timed("improv", [&] { improv::loop(now); });
   timed("update", [&] { updater::loop(now, config.updateCheck, net::connected()); });
   backlight::loop(now, config, net::timeValid());
   timed("gui", [&] { gui::loop(now); });

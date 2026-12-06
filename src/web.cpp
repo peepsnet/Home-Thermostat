@@ -25,7 +25,13 @@ String updateError;
 // --- helpers ---------------------------------------------------------------
 bool authorized() {
   const String& pw = app::cfg().adminPassword;
-  if (pw.isEmpty()) return true;
+  if (pw.isEmpty()) {
+    if (app::cfg().requirePw && server.method() != HTTP_GET) {
+      server.send(403, "application/json", "{\"error\":\"A web page password is required to change anything. Set one under Settings > Security.\"}");
+      return false;
+    }
+    return true;
+  }
   if (server.authenticate("admin", pw.c_str())) return true;
   server.requestAuthentication(BASIC_AUTH, "Thermostat", "Password required");
   return false;
@@ -273,7 +279,8 @@ void handleUpdateUpload() {
       updateOk = false;
       firstChunk = true;
       updateError = "";
-      if (!app::cfg().adminPassword.isEmpty() && !server.authenticate("admin", app::cfg().adminPassword.c_str())) {
+      if ((app::cfg().adminPassword.isEmpty() ? app::cfg().requirePw : true) &&
+          !(!app::cfg().adminPassword.isEmpty() && server.authenticate("admin", app::cfg().adminPassword.c_str()))) {
         updateError = "not authorized";
         return;
       }

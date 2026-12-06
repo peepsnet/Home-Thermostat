@@ -70,6 +70,17 @@ struct AppConfig {
   float awayCoolC = F2C(85);
 
   // --- Updates ----------------------------------------------------------------
+  // Wireless features and network services (Settings > Security). All on by default.
+  // Changes to the ones marked "boot" take effect after the automatic restart.
+  bool wifiOn = true;     // boot: the Wi-Fi radio; off also disables every network service below
+  bool apOn = true;       // the setup hotspot may start
+  bool bleOn = true;      // boot: Bluetooth (Matter pairing)
+  bool matterOn = true;   // boot: the Matter controller (needs Wi-Fi)
+  bool webOn = true;      // boot: web page and its API, OTA upload
+  bool mdnsOn = true;     // boot: the thermostat.local name
+  bool ntpOn = true;      // boot: clock sync
+  bool improvOn = true;   // boot: Wi-Fi setup over the USB cable
+  bool requirePw = false; // nothing on the web page can be changed without a web page password
   bool showDebug = false;   // show the Debugging tab on the web page
   bool updateCheck = true;  // look for new GitHub releases once a day
 

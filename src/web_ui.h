@@ -186,17 +186,30 @@ progress{width:100%}
  <div class="card" data-g="net"><h2>Device</h2><div class="f">
   <div><label>Device name (hostname)</label><input name="hostname" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div><label>Setup hotspot password</label><input name="apPassword" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-  <div><label><input type="checkbox" name="updateCheck">Check GitHub for updates once a day</label></div>
  </div><p class="hint">Saved Wi-Fi networks are on the Wi-Fi tab.</p></div>
  <div class="card" data-g="integ"><h2>Home Assistant (MQTT)</h2>
   <p class="hint">Optional. Matter already works with Home Assistant's Matter integration; MQTT adds the fan setting and works without a Matter server.</p>
-  <label><input type="checkbox" name="mqttEnabled">Enable MQTT</label>
+  <p class="hint">Turn MQTT on or off under Security &gt; Wireless and services.</p>
   <div class="f"><div><label>Broker host</label><input name="mqttHost" placeholder="homeassistant.local" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div><label>Port</label><input name="mqttPort" type="number"></div>
   <div><label>User</label><input name="mqttUser" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div><label>Password</label><input name="mqttPass" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div><label>Base topic</label><input name="mqttBaseTopic" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div><label>Discovery prefix</label><input name="mqttDiscoveryPrefix" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
+ </div>
+ <div class="card" data-g="security"><h2>Wireless and services</h2>
+  <p class="hint">Choose what the thermostat exposes. Turning Wi-Fi off switches off every network service below it; their own choices are kept. Changes marked * restart the thermostat. The touchscreen can always turn everything back on (Settings &gt; Wireless &amp; security), and so can the serial command <b>radios on</b>.</p>
+  <div><label><input type="checkbox" name="wifiOn">Wi-Fi *</label></div>
+  <div><label><input type="checkbox" name="apOn" class="nw">Setup hotspot (stops after 10 minutes without a client)</label></div>
+  <div><label><input type="checkbox" name="bleOn">Bluetooth (Matter pairing) *</label></div>
+  <div><label><input type="checkbox" name="matterOn" class="nw">Matter *</label></div>
+  <div><label><input type="checkbox" name="webOn" class="nw">This web page, captive portal and firmware upload *</label></div>
+  <div><label><input type="checkbox" name="mqttEnabled" class="nw">Home Assistant (MQTT); its server settings are in the Home Assistant section</label></div>
+  <div><label><input type="checkbox" name="mdnsOn" class="nw">mDNS name (thermostat.local) *</label></div>
+  <div><label><input type="checkbox" name="updateCheck" class="nw">Check GitHub for updates once a day</label></div>
+  <div><label><input type="checkbox" name="ntpOn" class="nw">Clock sync (NTP) *</label></div>
+  <div><label><input type="checkbox" name="improvOn">Serial setup over USB (Improv) *</label></div>
+  <div><label><input type="checkbox" name="requirePw">Require a web page password: nothing can be changed here without one</label></div>
  </div>
  <div class="card" data-g="security"><h2>Web page password</h2><div class="f">
   <div><label>Password (user "admin")</label><input name="adminPassword" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -428,11 +441,15 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
  f.mqttEnabled.checked=CFG.mqttEnabled;f.mqttHost.value=CFG.mqttHost;f.mqttPort.value=CFG.mqttPort;f.mqttUser.value=CFG.mqttUser;
  f.mqttBaseTopic.value=CFG.mqttBaseTopic;f.mqttDiscoveryPrefix.value=CFG.mqttDiscoveryPrefix;f.hostname.value=CFG.hostname;
  f.mqttPass.value='';f.adminPassword.value='';f.apPassword.value='';
+ ['wifiOn','apOn','bleOn','matterOn','webOn','mdnsOn','ntpOn','improvOn','requirePw'].forEach(k=>f[k].checked=!!CFG[k]);
+ f.querySelectorAll('.nw').forEach(x=>x.disabled=!CFG.wifiOn);
  $('#pwHint').textContent=CFG.hasAdminPassword?'A password is set. Type a new one to change it.':'No password: anyone on your network can change the thermostat. Setting one is recommended.';
  $('#bkHint').textContent=CFG.hasAdminPassword?'Backups include Wi-Fi and MQTT passwords, because this page is password protected.':'Backups leave out passwords until you set a web page password.';
 }catch(e){toast(e.message)}}
 $('#sf').tzSel.onchange=e=>{const f=$('#sf');f.timezone.hidden=e.target.value!=='custom';if(e.target.value!=='custom')f.timezone.value=e.target.value};
 $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.value==='1',c=v=>+(uF?v/1.8:v).toFixed(3);
+ const risky=[['wifiOn','Wi-Fi'],['webOn','the web page'],['apOn','the setup hotspot']].filter(([k])=>CFG[k]&&!f[k].checked).map(x=>x[1]);
+ if(risky.length&&!confirm('Turn off '+risky.join(' and ')+'? This page will stop working, or become hard to reach, after the change. You can turn it back on from the touchscreen (Settings > Wireless & security) or with the serial command "radios on".'))return;
  const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,relayActiveLow:f.relayActiveLow.value==='1',board:+f.board.value,unitsF:uF,rotation:+f.rotation.value,
   deadbandC:c(+f.deadband.value),hysteresisC:c(+f.hysteresis.value),sensorOffsetC:c(+f.offset.value),
   minOffS:Math.round(+f.minOffMin.value*60),minOnS:Math.round(+f.minOnMin.value*60),fanOverrunS:+f.fanOverrunS.value,
@@ -446,7 +463,8 @@ $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.valu
   return{on:q('on').checked,startMin:mh(q('start').value),heatC:C(+q('heat').value),coolC:C(+q('cool').value)}});
  Object.assign(b,{scheduleEnabled:f.scheduleEnabled.checked,weekday:per('weekday'),weekend:per('weekend'),
   awayHeatC:C(+f.awayHeat.value),awayCoolC:C(+f.awayCool.value),freezeProtect:f.freezeProtect.checked,freezeC:C(+f.freeze.value),
-  longRunAlertMin:+f.longRunAlertMin.value,filterHours:+f.filterHours.value,tempSource:+f.tempSource.value,updateCheck:f.updateCheck.checked});
+  longRunAlertMin:+f.longRunAlertMin.value,filterHours:+f.filterHours.value,tempSource:+f.tempSource.value,updateCheck:f.updateCheck.checked,wifiOn:f.wifiOn.checked,apOn:f.apOn.checked,bleOn:f.bleOn.checked,matterOn:f.matterOn.checked,webOn:f.webOn.checked,
+  mdnsOn:f.mdnsOn.checked,ntpOn:f.ntpOn.checked,improvOn:f.improvOn.checked,requirePw:f.requirePw.checked});
  if(f.mqttPass.value)b.mqttPass=f.mqttPass.value;if(f.adminPassword.value)b.adminPassword=f.adminPassword.value;
  if(f.apPassword.value)b.apPassword=f.apPassword.value;
  try{await api('/api/settings',b);toast('Settings saved');loadSettings();poll()}catch(err){toast(err.message)}};

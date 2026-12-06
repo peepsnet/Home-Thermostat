@@ -264,6 +264,7 @@ lv_obj_t* scrSettings = nullptr;
 lv_obj_t* scrSched = nullptr;
 lv_obj_t* scrDisplay = nullptr;
 lv_obj_t* scrSystem = nullptr;
+lv_obj_t* scrWireless = nullptr;
 lv_obj_t* scrWifi = nullptr;
 lv_obj_t* scrMatter = nullptr;
 lv_obj_t* scrScan = nullptr;
@@ -272,7 +273,7 @@ lv_obj_t* scrPass = nullptr;
 void show(lv_obj_t* s) { lv_screen_load(s); }
 
 // --- Home -------------------------------------------------------------------
-lv_obj_t *lTime, *lWifi, *lUpd, *lMatterIco, *lHa, *lTemp, *lUnit, *lHum, *lAction, *lHeatVal, *lCoolVal, *cardHeat, *cardCool;
+lv_obj_t *lRouter, *lRouterSig, *lRouterBase, *lTime, *lWifi, *lUpd, *lMatterIco, *lHa, *lTemp, *lUnit, *lHum, *lAction, *lHeatVal, *lCoolVal, *cardHeat, *cardCool;
 lv_obj_t *modeBm, *btnFan, *lFan, *btnAway, *lAway;
 float pendHeat = NAN, pendCool = NAN;
 uint32_t lastTap = 0;
@@ -389,6 +390,29 @@ void buildHome() {
   lv_obj_set_ext_click_area(lUpd, 12);
   lv_obj_add_event_cb(lUpd, openSystemCb, LV_EVENT_CLICKED, nullptr);
   lWifi = label(icons, LV_SYMBOL_WIFI, &lv_font_montserrat_14, C_DIM);
+  // Setup hotspot up: a router (box with two antennas) with a Wi-Fi signal above it.
+  lRouter = lv_obj_create(icons);
+  lv_obj_remove_style_all(lRouter);
+  lv_obj_set_size(lRouter, 24, 22);
+  lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_SCROLLABLE);
+  lRouterSig = label(lRouter, LV_SYMBOL_WIFI, &lv_font_montserrat_12, C_WARN);
+  lv_obj_align(lRouterSig, LV_ALIGN_TOP_MID, 0, -1);
+  lRouterBase = lv_obj_create(lRouter);
+  lv_obj_remove_style_all(lRouterBase);
+  lv_obj_set_size(lRouterBase, 24, 7);
+  lv_obj_align(lRouterBase, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_bg_opa(lRouterBase, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(lRouterBase, lv_color_hex(C_WARN), 0);
+  lv_obj_set_style_radius(lRouterBase, 2, 0);
+  for (int i = 0; i < 2; i++) {  // antennas
+    lv_obj_t* a = lv_obj_create(lRouter);
+    lv_obj_remove_style_all(a);
+    lv_obj_set_size(a, 2, 5);
+    lv_obj_align(a, LV_ALIGN_BOTTOM_LEFT, i ? 18 : 3, -7);
+    lv_obj_set_style_bg_opa(a, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(a, lv_color_hex(C_WARN), 0);
+  }
+  lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
   lMatterIco = label(icons, "M", &lv_font_montserrat_14, C_DIM);  // Matter
   lHa = label(icons, LV_SYMBOL_HOME, &lv_font_montserrat_14, C_DIM);  // Home Assistant (MQTT)
 
@@ -524,7 +548,14 @@ void refreshHome() {
   } else {
     setText(lTime, "");
   }
-  lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : net::apActive() ? C_WARN : C_BAD), 0);
+  {
+    const bool hotspot = net::apActive() && !net::connected();
+    if (hotspot) lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
+    if (hotspot) lv_obj_add_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : C_BAD), 0);
+  }
   if (updater::available()) lv_obj_remove_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
   // Matter: green when paired, dim when not.
@@ -623,6 +654,7 @@ void brightDoneCb(lv_event_t* e) {
   app::configChanged();
 }
 void openWifiCb(lv_event_t*);
+void openWirelessCb(lv_event_t*);
 void openMatterCb(lv_event_t*);
 void rebootCb(lv_event_t*) {
   lv_obj_t* mb = lv_msgbox_create(nullptr);
@@ -674,6 +706,7 @@ void buildSettings() {
   menuButton(col, LV_SYMBOL_LIST "  Schedule & hold", openSchedCb);
   menuButton(col, LV_SYMBOL_IMAGE "  Display", openDisplayCb);
   menuButton(col, LV_SYMBOL_WIFI "  Wi-Fi networks", openWifiCb);
+  menuButton(col, LV_SYMBOL_EYE_CLOSE "  Wireless & security", openWirelessCb);
   if (app::matterEnabled()) menuButton(col, LV_SYMBOL_SHUFFLE "  Matter pairing", openMatterCb);
   menuButton(col, LV_SYMBOL_SETTINGS "  System & updates", openSystemCb);
   lv_obj_t* hint = label(col, "More settings on the web page:", &lv_font_montserrat_12, C_DIM);
@@ -909,6 +942,12 @@ void rebuildWifiList() {
   }
   lv_obj_t* add = lv_list_add_button(wifiList, LV_SYMBOL_PLUS, "Add a network");
   lv_obj_add_event_cb(add, startScanCb, LV_EVENT_CLICKED, nullptr);
+  if (!net::wifiSwitchedOff() && app::cfg().apOn) {
+    lv_obj_t* hs = lv_list_add_button(wifiList, LV_SYMBOL_REFRESH,
+                                      net::apActive() ? "Setup hotspot is on" : "Start setup hotspot (10 min)");
+    lv_obj_add_event_cb(
+        hs, [](lv_event_t*) { net::restartAp(); rebuildWifiList(); }, LV_EVENT_CLICKED, nullptr);
+  }
 }
 
 void buildWifi() {
@@ -1047,6 +1086,125 @@ void refreshMatter() {
   setText(lMatter, "Scan in Apple Home, Google Home or Home Assistant.\nCode: " + app::matterPairingCode());
 }
 
+// --- Wireless & security --------------------------------------------------------
+struct WItem {
+  const char* name;
+  bool AppConfig::*field;
+  bool needsWifi;       // greyed out while Wi-Fi is off (keeps its value)
+  bool restarts;        // applied by a restart
+  const char* warning;  // extra line in the "switch off?" dialog
+};
+const WItem W_ITEMS[] = {
+    {"Wi-Fi", &AppConfig::wifiOn, false, true,
+     "All network services stop: web page, Home Assistant, Matter, clock sync and updates."},
+    {"Setup hotspot", &AppConfig::apOn, true, false,
+     "Without it, the thermostat can only be set up from this screen or the USB cable."},
+    {"Bluetooth", &AppConfig::bleOn, false, true, "Matter pairing by Bluetooth stops working."},
+    {"Matter", &AppConfig::matterOn, true, true, "Apple Home, Google Home and similar apps lose the thermostat."},
+    {"Web page", &AppConfig::webOn, true, true,
+     "The web page, its setup hotspot page and firmware upload stop. Settings are then changed here."},
+    {"Home Assistant (MQTT)", &AppConfig::mqttEnabled, true, false, nullptr},
+    {"mDNS name", &AppConfig::mdnsOn, true, true, nullptr},
+    {"Update check", &AppConfig::updateCheck, true, false, nullptr},
+    {"Clock sync (NTP)", &AppConfig::ntpOn, true, true, "The clock and the schedule need it."},
+    {"Serial setup (USB)", &AppConfig::improvOn, false, true, nullptr},
+};
+constexpr int W_N = sizeof(W_ITEMS) / sizeof(W_ITEMS[0]);
+lv_obj_t* wSw[W_N];
+
+void applyWireless(int i, bool on) {
+  app::cfg().*(W_ITEMS[i].field) = on;
+  app::configChanged();  // restarts by itself when a boot-time feature changed
+}
+
+void wirelessCb(lv_event_t* e) {
+  lv_obj_t* sw = (lv_obj_t*)lv_event_get_target(e);
+  const int i = (int)(intptr_t)lv_event_get_user_data(e);
+  const bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+  if (on) {
+    applyWireless(i, true);
+    return;
+  }
+  // Switching off: put the switch back until the person confirms.
+  lv_obj_add_state(sw, LV_STATE_CHECKED);
+  lv_obj_t* mb = lv_msgbox_create(nullptr);
+  lv_msgbox_add_title(mb, (String("Turn off ") + W_ITEMS[i].name + "?").c_str());
+  String msg = W_ITEMS[i].warning ? String(W_ITEMS[i].warning) + "\n" : String();
+  msg += W_ITEMS[i].restarts ? "The thermostat restarts. You can turn it back on here at any time." : "You can turn it back on here at any time.";
+  lv_msgbox_add_text(mb, msg.c_str());
+  lv_obj_t* yes = lv_msgbox_add_footer_button(mb, "Turn off");
+  lv_obj_add_event_cb(
+      yes,
+      [](lv_event_t* ev) {
+        lv_obj_t* box = (lv_obj_t*)lv_event_get_user_data(ev);
+        const int k = (int)(intptr_t)lv_obj_get_user_data(box);
+        lv_obj_remove_state(wSw[k], LV_STATE_CHECKED);
+        applyWireless(k, false);
+        lv_msgbox_close(box);
+      },
+      LV_EVENT_CLICKED, mb);
+  lv_obj_set_user_data(mb, (void*)(intptr_t)i);
+  lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
+  lv_obj_add_event_cb(
+      no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  tidyDialog(mb);
+  lv_obj_set_width(mb, scrW - 20);
+}
+
+void reqPwCb(lv_event_t* e) {
+  const bool on = lv_obj_has_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED);
+  if (on && app::cfg().adminPassword.isEmpty()) {
+    lv_obj_remove_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED);
+    lv_obj_t* mb = lv_msgbox_create(nullptr);
+    lv_msgbox_add_title(mb, "Set a password first");
+    lv_msgbox_add_text(mb, "Set a web page password on the web page (Settings > Security), then turn this on.");
+    lv_msgbox_add_close_button(mb);
+    tidyDialog(mb);
+    lv_obj_set_width(mb, scrW - 20);
+    return;
+  }
+  app::cfg().requirePw = on;
+  app::configChanged();
+}
+
+lv_obj_t* wReqPw = nullptr;
+
+void buildWireless() {
+  scrWireless = newScreen();
+  header(scrWireless, "Wireless");
+  lv_obj_t* col = column(scrWireless);
+  for (int i = 0; i < W_N; i++) {
+    lv_obj_t* r = row(col, W_ITEMS[i].name);
+    wSw[i] = lv_switch_create(r);
+    lv_obj_align(wSw[i], LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_add_event_cb(wSw[i], wirelessCb, LV_EVENT_VALUE_CHANGED, (void*)(intptr_t)i);
+  }
+  lv_obj_t* r = row(col, "Require web password");
+  wReqPw = lv_switch_create(r);
+  lv_obj_align(wReqPw, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_add_event_cb(wReqPw, reqPwCb, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_t* hint = label(col, "Wi-Fi off turns off every network service below it; their own settings are kept. Changes to Wi-Fi, Bluetooth, Matter, web page, mDNS, clock sync and serial setup restart the thermostat. Serial command \"radios on\" also turns everything back on.",
+                         &lv_font_montserrat_12, C_DIM);
+  lv_obj_set_width(hint, lv_pct(100));
+  lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
+}
+
+void refreshWireless() {
+  const AppConfig& cfg = app::cfg();
+  auto setSw = [](lv_obj_t* sw, bool on) {
+    if (on != lv_obj_has_state(sw, LV_STATE_CHECKED)) {
+      if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+      else lv_obj_remove_state(sw, LV_STATE_CHECKED);
+    }
+  };
+  for (int i = 0; i < W_N; i++) {
+    setSw(wSw[i], cfg.*(W_ITEMS[i].field));
+    if (W_ITEMS[i].needsWifi && !cfg.wifiOn) lv_obj_add_state(wSw[i], LV_STATE_DISABLED);
+    else lv_obj_remove_state(wSw[i], LV_STATE_DISABLED);
+  }
+  setSw(wReqPw, cfg.requirePw);
+}
+
 // --- Rotation -----------------------------------------------------------------
 void buildAll() {
   buildHome();
@@ -1055,6 +1213,7 @@ void buildAll() {
   buildDisplay();
   buildSystem();
   buildWifi();
+  buildWireless();
   buildScan();
   buildPass();
   if (app::matterEnabled()) buildMatter();
@@ -1071,7 +1230,7 @@ void applyRotation() {
   lv_indev_reset(nullptr, nullptr);  // forget whatever the finger was on
   lv_obj_t* tmp = newScreen();
   lv_screen_load(tmp);
-  lv_obj_t** all[] = {&scrHome, &scrSettings, &scrSched, &scrDisplay, &scrSystem, &scrWifi, &scrMatter, &scrScan, &scrPass};
+  lv_obj_t** all[] = {&scrHome, &scrSettings, &scrSched, &scrDisplay, &scrSystem, &scrWireless, &scrWifi, &scrMatter, &scrScan, &scrPass};
   for (lv_obj_t** o : all) {
     if (*o) lv_obj_delete(*o);
     *o = nullptr;
@@ -1097,7 +1256,7 @@ void refreshSettingsFor(lv_obj_t* scr);
 void backCb(lv_event_t*) {
   lv_obj_t* s = lv_screen_active();
   if (s == scrScan || s == scrPass) show(scrWifi);
-  else if (s == scrWifi || s == scrMatter || s == scrSched || s == scrDisplay || s == scrSystem) {
+  else if (s == scrWifi || s == scrMatter || s == scrSched || s == scrDisplay || s == scrSystem || s == scrWireless) {
     refreshSettingsFor(scrSettings);
   }
   else show(scrHome);
@@ -1115,6 +1274,10 @@ void openDisplayCb(lv_event_t*) { refreshSettingsFor(scrDisplay); }
 void openSystemCb(lv_event_t*) {
   commitSetpoints();
   refreshSettingsFor(scrSystem);
+}
+void openWirelessCb(lv_event_t*) {
+  refreshWireless();
+  show(scrWireless);
 }
 void openWifiCb(lv_event_t*) {
   rebuildWifiList();
@@ -1181,6 +1344,7 @@ void loop(uint32_t now) {
     if (s == scrHome) refreshHome();
     else if (s == scrSettings || s == scrSched || s == scrDisplay || s == scrSystem) refreshSettings();
     else if (s == scrMatter) refreshMatter();
+    else if (s == scrWireless) refreshWireless();
     // Forgotten on another screen: go home (except while typing a password).
     if (s != scrHome && s != scrPass && now - lastTouch > IDLE_HOME_MS) show(scrHome);
   }
