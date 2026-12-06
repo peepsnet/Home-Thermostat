@@ -184,11 +184,18 @@ def main():
                 lang = {(-1, 0): 180, (1, 0): 0, (0, 1): 270, (0, -1): 90}[(ox, oy)]
                 label(net, sx, sy, lang)
 
+    for c in C:
+        lib, name = c["sym"].split(":")
+        cx, cy = snap(c["sch"][0]), snap(c["sch"][1])
+        for pn in c.get("nc", ()):
+            px, py, ang = pins_of(lib, name)[pn]
+            body.append('  (no_connect (at %.2f %.2f) (uuid %s))' % (cx + px, cy - py, uid()))
+
     # PWR_FLAGs on nets that are only driven through passive pins
     fl = {"VBUS": None, "GND": None, "+5V": None, "+3V3": None, "+5V_MCU": None, "R_F": None, "C": None}
     # GND/+5V/+3V3 flags use the power symbol net; others use label
     fx, fy = 20, 400
-    for i, net in enumerate(["GND", "+5V", "+3V3", "VBUS", "+5V_MCU", "R_F", "C"]):
+    for i, net in enumerate(["GND", "+5V", "VBUS", "+5V_MCU", "R_F", "C"]):
         x, y = snap(fx + i * 25), snap(fy)
         pwr_n[0] += 1
         ref = "#FLG%02d" % pwr_n[0]
@@ -212,7 +219,7 @@ def main():
         body.append('  (text "%s" (at %.2f %.2f 0) (effects (font (size %.1f %.1f)) (justify left bottom)) (uuid %s))'
                     % (esc(s), x, y, size, size, uid()))
 
-    text("Thermostat carrier board: 24 VAC in, 5 V buck, 4x relay, sensor headers", 20, 20, 4)
+    text("Thermostat carrier board: 24 VAC in, 5 V buck, 3.3 V LDO, 3x relay, sensor headers", 20, 20, 4)
     text("Field wiring + input protection", 30, 45)
     text("Bridge rectifier (R-C to VBUS/GND)", 110, 90)
     text("LM2576HV 5 V buck", 180, 90)
@@ -224,7 +231,7 @@ def main():
         '(kicad_sch (version 20230121) (generator thermostat_gen)\n\n'
         '  (uuid %s)\n\n  (paper "A1")\n\n'
         '  (title_block (title "Thermostat carrier board") (date "2026-12-05") (rev "A")\n'
-        '    (comment 1 "24 VAC to 5 V, 4 relays, DS18B20 + SHT31 headers"))\n\n'
+        '    (comment 1 "24 VAC to 5 V, 3 relays, DS18B20 + SHT31 headers"))\n\n'
         '  (lib_symbols\n%s\n  )\n\n%s\n\n'
         '  (sheet_instances (path "/" (page "1")))\n)\n'
         % (ROOT, "\n".join(libsyms.values()), "\n".join(body)))
