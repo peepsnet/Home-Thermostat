@@ -549,12 +549,22 @@ void refreshHome() {
     setText(lTime, "");
   }
   {
-    const bool hotspot = net::apActive() && !net::connected();
-    if (hotspot) lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
-    if (hotspot) lv_obj_add_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_remove_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : C_DIM), 0);
+    // Connected to Wi-Fi: the Wi-Fi symbol (green). Otherwise the router: green while the hotspot is up, gray when not.
+    const bool conn = net::connected();
+    if (conn) {
+      lv_obj_remove_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_style_text_color(lWifi, lv_color_hex(C_OK), 0);
+    } else {
+      lv_obj_add_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
+      const lv_color_t c = lv_color_hex(net::apActive() ? C_OK : C_DIM);
+      lv_obj_set_style_text_color(lRouterSig, c, 0);
+      for (uint32_t i = 0; i < lv_obj_get_child_count(lRouter); i++) {
+        lv_obj_t* o = lv_obj_get_child(lRouter, i);
+        if (o != lRouterSig) lv_obj_set_style_bg_color(o, c, 0);
+      }
+    }
   }
   if (updater::available()) lv_obj_remove_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
