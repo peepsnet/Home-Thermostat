@@ -40,13 +40,25 @@ DNSServer dns;
 bool apWanted = false;     // the setup hotspot should be up
 uint32_t apTriedAt = 0;
 
+// The setup hotspot runs for 10 minutes. While a client is connected it stays
+// up; 10 minutes after the last client left (or after it started with nobody
+// joining) it shuts down and stays down until restartAp() or a reboot.
+constexpr uint32_t AP_IDLE_MS = 10UL * 60UL * 1000UL;
+uint32_t apLastClient = 0;
+bool apExpired = false;
+bool apAllowed = true;   // Settings > Security
+bool ntpAllowed = true;
+bool mdnsAllowed = true;
+bool wifiOff = false;    // Wi-Fi switched off in Settings > Security
+
 // With Matter running, the CHIP stack also manages the Wi-Fi mode and can
 // change it under us, which makes softAP() fail with ESP_ERR_WIFI_MODE. So a
 // failed start is retried from loop() instead of being reported as success.
 void startAp() {
-  if (ap || external) return;
+  if (ap || external || wifiOff || apExpired || !apAllowed) return;
   apWanted = true;
   apTriedAt = millis();
+  apLastClient = apTriedAt;
   WiFi.mode(WIFI_AP_STA);
   if (!WiFi.softAP(apName.c_str(), apPass.c_str())) {
     Serial.println("[wifi] Setup hotspot failed to start, will retry");
@@ -86,14 +98,14 @@ void onConnected() {
   // second before each web request is answered. A wall thermostat is mains
   // powered, so keep the radio awake. (Refused while Bluetooth is active.)
   if (esp_wifi_set_ps(WIFI_PS_NONE) != ESP_OK) Serial.println("[wifi] Could not turn off power save");
-  if (!ntpStarted) {
+  if (!ntpStarted && ntpAllowed) {
     startNtp();
     ntpStarted = true;
   }
 #if !USE_MATTER
   // Matter runs its own mDNS responder, so thermostat.local is only offered
   // in the standalone build. Use the IP address with Matter.
-  if (!mdnsStarted && MDNS.begin(hostname.c_str())) {
+  if (!mdnsStarted && mdnsAllowed && MDNS.begin(hostname.c_str())) {
     MDNS.addService("http", "tcp", 80);
     mdnsStarted = true;
   }
@@ -125,12 +137,24 @@ void begin(const AppConfig& cfg) {
   char buf[24];
   snprintf(buf, sizeof buf, "Thermostat-%02X%02X", mac[4], mac[5]);
   apName = buf;
+  wifiOff = !cfg.wifiOn;
+  if (wifiOff) {
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_OFF);
+    Serial.println("[wifi] Wi-Fi is switched off in Settings > Security");
+    return;
+  }
   WiFi.persistent(false);  // our list lives in settings, not the Wi-Fi NVS
   WiFi.setAutoReconnect(true);
   reconfigure(cfg);
 }
 
 void reconfigure(const AppConfig& cfg) {
+  if (wifiOff) return;
+  apAllowed = cfg.apOn;
+  ntpAllowed = cfg.ntpOn;
+  mdnsAllowed = cfg.mdnsOn;
+  if (!apAllowed) stopAp();
   nets = cfg.wifi;
   hostname = cfg.hostname;
   apPass = cfg.apPassword;
@@ -175,8 +199,23 @@ void setExternallyManaged(bool on) {
   if (on) stopAp();
 }
 
+void restartAp() {
+  if (wifiOff || !apAllowed) return;
+  apExpired = false;
+  startAp();
+}
+
 void loop(uint32_t now) {
-  if (ap) dns.processNextRequest();
+  if (wifiOff) return;
+  if (ap) {
+    dns.processNextRequest();
+    if (WiFi.softAPgetStationNum() > 0) apLastClient = now;
+    if (now - apLastClient >= AP_IDLE_MS) {
+      Serial.println("[wifi] Setup hotspot stopped after 10 minutes without a client");
+      apExpired = true;
+      stopAp();
+    }
+  }
   // Matter's Wi-Fi manager also sets the Wi-Fi mode and can switch the
   // access point off behind our back (seen right after boot). If the
   // hotspot should be up but the radio is no longer in AP mode, start it
@@ -236,6 +275,8 @@ void loop(uint32_t now) {
 
 bool connected() { return WiFi.status() == WL_CONNECTED; }
 bool apActive() { return ap; }
+bool apExpiredNow() { return apExpired; }
+bool wifiSwitchedOff() { return wifiOff; }
 String apSsid() { return apName; }
 String ip() { return connected() ? WiFi.localIP().toString() : (ap ? WiFi.softAPIP().toString() : String()); }
 String ssid() { return connected() ? WiFi.SSID() : String(); }

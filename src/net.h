@@ -23,6 +23,9 @@ void setExternallyManaged(bool on);
 
 bool connected();
 bool apActive();
+bool apExpiredNow();     // the hotspot timed out (restartAp() or a reboot brings it back)
+bool wifiSwitchedOff();  // Wi-Fi is off in Settings > Security
+void restartAp();
 String apSsid();
 String ip();
 String ssid();
