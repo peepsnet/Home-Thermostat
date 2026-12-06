@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p _site/firmware
-          if ! gh release download --pattern '*-full.bin' --dir _site/firmware; then
+          if ! gh release download --pattern '*-thermostat-*-full.bin' --dir _site/firmware; then
             echo "No release with *-full.bin files exists yet. Run the release workflow first."; exit 1
           fi
           TAG="$(gh release view --json tagName -q .tagName)"

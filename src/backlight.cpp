@@ -2,6 +2,7 @@
 
 #include <time.h>
 
+#include "board.h"
 #include "config.h"
 
 namespace backlight {
@@ -22,15 +23,14 @@ bool inDay(int minute, int dayStart, int nightStart) {
   return minute >= dayStart || minute < nightStart;  // day wraps midnight
 }
 
+int blPin = -1, lightPin = -1;
+
 void write(uint8_t pct) {
-#if PIN_BACKLIGHT >= 0
+  if (blPin < 0) return;
   const uint32_t maxDuty = (1u << LEDC_BITS) - 1;
   uint32_t duty = (uint32_t)pct * maxDuty / 100;
   if (BACKLIGHT_ACTIVE_LOW) duty = maxDuty - duty;
-  ledcWrite(PIN_BACKLIGHT, duty);
-#else
-  (void)pct;
-#endif
+  ledcWrite(blPin, duty);
 }
 
 }  // namespace
@@ -51,14 +51,16 @@ uint8_t target(const AppConfig& cfg, bool timeValid, int minuteOfDay, int ambien
 }
 
 void begin() {
-#if PIN_BACKLIGHT >= 0
-  ledcAttach(PIN_BACKLIGHT, LEDC_FREQ, LEDC_BITS);
-  write(100);
-#endif
-#if PIN_LIGHT_SENSOR >= 0
-  analogReadResolution(12);
-  pinMode(PIN_LIGHT_SENSOR, INPUT);
-#endif
+  blPin = board::get().backlight;
+  lightPin = board::get().lightSensor;
+  if (blPin >= 0) {
+    ledcAttach(blPin, LEDC_FREQ, LEDC_BITS);
+    write(100);
+  }
+  if (lightPin >= 0) {
+    analogReadResolution(12);
+    pinMode(lightPin, INPUT);
+  }
 }
 
 void wake(uint32_t forMs) { wakeUntil = forMs ? millis() + forMs : 0; }
@@ -67,13 +69,13 @@ void loop(uint32_t now, const AppConfig& cfg, bool timeValid) {
   if (now - lastUpdate < 200) return;
   lastUpdate = now;
 
-#if PIN_LIGHT_SENSOR >= 0
-  // Photoresistor divider: more light = higher voltage. Low-pass filter so
-  // the screen doesn't flicker with shadows.
-  const float raw = analogRead(PIN_LIGHT_SENSOR) * 100.0f / 4095.0f;
-  ambientFiltered = ambientFiltered < 0 ? raw : ambientFiltered * 0.9f + raw * 0.1f;
-  ambient = (int)(ambientFiltered + 0.5f);
-#endif
+  if (lightPin >= 0) {
+    // Photoresistor divider: more light = higher voltage. Low-pass filter so
+    // the screen doesn't flicker with shadows.
+    const float raw = analogRead(lightPin) * 100.0f / 4095.0f;
+    ambientFiltered = ambientFiltered < 0 ? raw : ambientFiltered * 0.9f + raw * 0.1f;
+    ambient = (int)(ambientFiltered + 0.5f);
+  }
 
   int minute = 0;
   if (timeValid) {

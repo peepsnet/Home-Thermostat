@@ -35,10 +35,10 @@
 #define DISP_OFFSET_ROT 0
 #endif
 #ifndef TOUCH_SDA
-#define TOUCH_SDA PIN_I2C_SDA
+#define TOUCH_SDA 8
 #endif
 #ifndef TOUCH_SCL
-#define TOUCH_SCL PIN_I2C_SCL
+#define TOUCH_SCL 9
 #endif
 #ifndef DISP_PANEL
 #define DISP_PANEL 1

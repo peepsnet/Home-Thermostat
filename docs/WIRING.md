@@ -133,7 +133,7 @@ with `-DRELAY_ACTIVE_LOW=0`.
    comes out within a minute or two.
 5. Keep the old thermostat; it is the fastest way back if anything is off.
 
-## Touchscreen build (`esp32s3-touch28`): PanelLan ZX2D80CE02S
+## PanelLan ZX2D80CE02S touchscreen (detected automatically)
 
 The 2.8" PanelLan board (also sold as SC05_X / WT32S3-28S PRO) wires its
 screen and touch internally. The thermostat connects to its 8-pin

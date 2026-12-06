@@ -5,9 +5,12 @@
 static constexpr uint8_t RESOLUTION_BITS = 12;  // 0.0625 C steps, 750 ms conversion
 static constexpr uint32_t REDISCOVER_MS = 5000;
 
-TempSensor::TempSensor(uint8_t pin) : bus_(pin), dt_(&bus_) {}
+TempSensor::TempSensor() : dt_(&bus_) {}
 
-void TempSensor::begin() {
+void TempSensor::begin(int pin) {
+  pin_ = pin;
+  if (pin < 0) return;
+  bus_.begin(pin);
   dt_.setWaitForConversion(false);  // async: never block loop()
   discover();
 }
@@ -21,7 +24,7 @@ bool TempSensor::discover() {
     log_i("DS18B20 found (%u on bus), using first", count_);
   } else {
     static bool warned = false;  // rediscovery runs every few seconds: say it once
-    if (!warned) log_w("No DS18B20 found on GPIO %u (will keep looking)", PIN_ONEWIRE);
+    if (!warned) log_w("No DS18B20 found on GPIO %u (will keep looking)", pin_);
     warned = true;
   }
   pending_ = false;
@@ -29,6 +32,7 @@ bool TempSensor::discover() {
 }
 
 bool TempSensor::poll(uint32_t nowMs, float& outC) {
+  if (pin_ < 0) return false;
   if (!present_) {
     if (nowMs - lastDiscovery_ >= REDISCOVER_MS) {
       lastDiscovery_ = nowMs;

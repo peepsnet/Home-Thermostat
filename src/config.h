@@ -8,60 +8,14 @@
 #include <stdint.h>
 
 // ---------------------------------------------------------------------------
-// Pin map (default: generic ESP32-S3-DevKitC-1)
-//
-// Chosen to avoid: strapping pins (0, 3, 45, 46), USB D-/D+ (19, 20),
-// flash/PSRAM pins (26-37 on N8R8/N16R8 modules) and the RGB LED (48, or 38
-// on some board revisions).
+// Pins: the relay, sensor and backlight pins depend on the board and are
+// picked at boot (board.cpp). Only the BOOT button is the same on both.
 // ---------------------------------------------------------------------------
-#ifndef PIN_RELAY_Y
-#define PIN_RELAY_Y 4  // Cooling / compressor (R -> Y)
-#endif
-#ifndef PIN_RELAY_G
-#define PIN_RELAY_G 5  // Indoor fan          (R -> G)
-#endif
-#ifndef PIN_RELAY_W
-#define PIN_RELAY_W 6  // Electric heat       (R -> W)
-#endif
-#ifndef PIN_RELAY_OB
-#define PIN_RELAY_OB 7  // Reserved: heat pump reversing valve (driven off)
-#endif
-#ifndef PIN_ONEWIRE
-#define PIN_ONEWIRE 15  // DS18B20 data, 4.7 kOhm pull-up to 3V3
-#endif
 #ifndef PIN_BUTTON
 #define PIN_BUTTON 0  // On-board BOOT button. Hold 5 s = Matter factory reset
 #endif
-// Display backlight PWM pin, -1 if the board has no display.
-#ifndef PIN_BACKLIGHT
-#define PIN_BACKLIGHT -1
-#endif
 #ifndef BACKLIGHT_ACTIVE_LOW
 #define BACKLIGHT_ACTIVE_LOW 0
-#endif
-// Ambient light sensor (photoresistor divider) on an ADC1 pin, -1 if none.
-#ifndef PIN_LIGHT_SENSOR
-#define PIN_LIGHT_SENSOR -1
-#endif
-
-// Optional SHT31 humidity sensor (I2C). -1 disables.
-#ifndef PIN_I2C_SDA
-#define PIN_I2C_SDA 8
-#endif
-#ifndef PIN_I2C_SCL
-#define PIN_I2C_SCL 9
-#endif
-
-// Which I2C controller the SHT31 uses: 0 = Wire, 1 = Wire1. Boards whose
-// touch panel owns Wire on other pins put the SHT31 on Wire1.
-#ifndef SENSOR_I2C_BUS
-#define SENSOR_I2C_BUS 0
-#endif
-
-// 1 on boards where the devkit RGB LED pin (GPIO48) is wired to something
-// else (e.g. a touch interrupt).
-#ifndef NO_RGB_LED
-#define NO_RGB_LED 0
 #endif
 
 // Most cheap "5V relay module" boards switch ON when their IN pin is pulled

@@ -854,6 +854,7 @@ void begin() {
 }
 
 void loop(uint32_t now) {
+  if (!disp) return;  // no screen on this board
   // Collected setpoint taps are saved once the finger stops.
   if ((!isnan(pendHeat) || !isnan(pendCool)) && now - lastTap >= COMMIT_MS) commitSetpoints();
 

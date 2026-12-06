@@ -22,7 +22,7 @@ jobs:
           key: pio-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
       - run: pio test -e native
-      - run: pio run -e esp32s3-matter -e esp32s3-standalone -e esp32s3-touch28
+      - run: pio run -e esp32s3
       - uses: actions/upload-artifact@v4
         with:
           name: firmware

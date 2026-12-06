@@ -35,6 +35,7 @@ struct AppConfig {
   // false = HIGH turns it on (transistor/MOSFET drivers, the carrier PCB).
   // Takes effect after a restart.
   bool relayActiveLow = RELAY_ACTIVE_LOW != 0;
+  uint8_t board = 0;  // 0 = auto-detect, 1 = 2.8" touchscreen, 2 = devkit (no screen); restart to apply
   float hysteresisC = 0.5f;    // switching band each side of setpoint
   float deadbandC = 2.78f;     // minimum heat-to-cool gap (5 F)
   float sensorOffsetC = 0.0f;  // calibration

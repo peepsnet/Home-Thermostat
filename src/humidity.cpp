@@ -3,16 +3,15 @@
 #include <Wire.h>
 #include <math.h>
 
+#include "board.h"
 #include "config.h"
 
 namespace humidity {
 namespace {
 
-#if SENSOR_I2C_BUS == 1
-TwoWire& bus = Wire1;
-#else
-TwoWire& bus = Wire;
-#endif
+TwoWire* busPtr = &Wire;
+#define bus (*busPtr)
+bool enabled = false;
 
 uint8_t addr = 0;
 bool pending = false;
@@ -50,15 +49,17 @@ void probe() {
 }  // namespace
 
 void begin() {
-#if PIN_I2C_SDA >= 0 && PIN_I2C_SCL >= 0
-  bus.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
+  const board::Board& b = board::get();
+  if (b.sda < 0 || b.scl < 0) return;
+  busPtr = b.sensorBus == 1 ? &Wire1 : &Wire;
+  bus.begin(b.sda, b.scl, 100000);
   bus.setTimeOut(20);
+  enabled = true;
   probe();
-#endif
 }
 
 bool poll(uint32_t now) {
-#if PIN_I2C_SDA >= 0 && PIN_I2C_SCL >= 0
+  if (enabled) {
   if (!addr) {
     if (now - lastProbe >= 30000) {  // hot-plugged or recovered sensor
       lastProbe = now;
@@ -92,9 +93,7 @@ bool poll(uint32_t now) {
       addr = 0;
     }
   }
-#else
-  (void)now;
-#endif
+  }
   return false;
 }
 

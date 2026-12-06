@@ -22,6 +22,7 @@
 #include "ThermoCore.h"
 #include "app.h"
 #include "backlight.h"
+#include "board.h"
 #include "config.h"
 #include "gui.h"
 #include "humidity.h"
@@ -82,7 +83,7 @@ using thermo::Controller;
 using thermo::Mode;
 using thermo::Outputs;
 
-static TempSensor sensor(PIN_ONEWIRE);
+static TempSensor sensor;
 static Preferences prefs;  // "thermo": mode, setpoints, fan
 static AppConfig config;
 static Controller* ctlPtr = nullptr;
@@ -99,7 +100,11 @@ static inline float f2c(float f) { return (f - 32.0f) * 5.0f / 9.0f; }
 // Relay polarity comes from the settings (relayActiveLow). It is read once at
 // boot; a change saves and restarts so the relays never flip mid-run.
 static bool relayLow = RELAY_ACTIVE_LOW != 0;
-static const int relayPins[] = {PIN_RELAY_Y, PIN_RELAY_G, PIN_RELAY_W, PIN_RELAY_OB};
+static uint8_t bootBoard = 0;  // board setting at boot; a change needs a restart
+static int relayPins[] = {-1, -1, -1, -1};  // Y G W O/B, from board::get() at boot
+static int& pinY = relayPins[0];
+static int& pinG = relayPins[1];
+static int& pinW = relayPins[2];
 
 static void writeRelay(int pin, bool on) {
   if (pin < 0) return;
@@ -132,12 +137,12 @@ static void relaysInit() {
 static void applyOutputs(const Outputs& o) {
   if (o.y == applied.y && o.g == applied.g && o.w == applied.w) return;
   // Release before engage so Y and W can never overlap even for a moment.
-  if (!o.y) writeRelay(PIN_RELAY_Y, false);
-  if (!o.w) writeRelay(PIN_RELAY_W, false);
-  if (!o.g) writeRelay(PIN_RELAY_G, false);
-  if (o.g) writeRelay(PIN_RELAY_G, true);
-  if (o.y && !o.w) writeRelay(PIN_RELAY_Y, true);
-  if (o.w && !o.y && config.heatEnabled) writeRelay(PIN_RELAY_W, true);
+  if (!o.y) writeRelay(pinY, false);
+  if (!o.w) writeRelay(pinW, false);
+  if (!o.g) writeRelay(pinG, false);
+  if (o.g) writeRelay(pinG, true);
+  if (o.y && !o.w) writeRelay(pinY, true);
+  if (o.w && !o.y && config.heatEnabled) writeRelay(pinW, true);
   Serial.printf("[relay] Y=%d G=%d W=%d\r\n", o.y, o.g, o.w);
   applied = o;
 }
@@ -337,13 +342,13 @@ void setFanAlwaysOn(bool on) {
 }
 
 bool configChanged() {
-  if (config.relayActiveLow != relayLow) {
+  if (config.relayActiveLow != relayLow || config.board != bootBoard) {
     // Relay type changed: everything off, save, restart with the new polarity.
     applyOutputs(Outputs());
     maintenance = true;  // keep them off until the restart
     relaysFloat();
     const bool ok = settings::save(config);
-    Serial.println("[relay] relay type changed, restarting");
+    Serial.println("[relay] relay type or board changed, restarting");
     requestReboot(1500);
     return ok;
   }
@@ -380,6 +385,8 @@ void stateJson(JsonObject o) {
   Controller& c = *ctlPtr;
   o["version"] = FW_VERSION;
   o["variant"] = FW_VARIANT;
+  o["board"] = board::get().name;
+  o["boardAuto"] = board::autoDetected();
   o["commit"] = FW_COMMIT;
   o["hostname"] = config.hostname;
   o["uptimeS"] = now / 1000;
@@ -467,7 +474,8 @@ void requestReboot(uint32_t delayMs) {
 // Status LED (on-board RGB, boards without a display)
 // ---------------------------------------------------------------------------
 static void updateLed(uint32_t now) {
-#if defined(RGB_BUILTIN) && !NO_RGB_LED
+#if defined(RGB_BUILTIN)
+  if (!board::get().rgbLed) return;
   static uint32_t last = 0;
   if (now - last < 250) return;
   last = now;
@@ -638,7 +646,8 @@ void setup() {
   // strings, web server, Matter's own heap use) goes to the 2 MB PSRAM
   // instead. Drivers that need internal RAM ask for it explicitly.
   if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0) heap_caps_malloc_extmem_enable(64);
-  relaysFloat();  // first thing: relays undriven (off) until the polarity is known
+  // Relay pins are left as they come out of reset (inputs, so relays off)
+  // until the board and the relay polarity are known.
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   Serial.begin(115200);
   delay(200);
@@ -646,13 +655,22 @@ void setup() {
 
   if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0) mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);
   settings::load(config);
+  bootBoard = config.board;
+  board::detect(config.board);
+  {
+    const board::Board& b = board::get();
+    relayPins[0] = b.relayY;
+    relayPins[1] = b.relayG;
+    relayPins[2] = b.relayW;
+    relayPins[3] = b.relayOB;
+  }
   relaysInit();
   static Controller controller(controllerSettings(DEFAULT_COOL_SETPOINT_C, DEFAULT_HEAT_SETPOINT_C));
   ctlPtr = &controller;
 
   prefs.begin("thermo", false);
   loadState();
-  sensor.begin();
+  sensor.begin(board::get().onewire);
   humidity::begin();
   backlight::begin();
   stats::begin();
@@ -673,7 +691,7 @@ void setup() {
   web::begin();
   mqtt::begin(config);
   improv::begin();
-  gui::begin();  // touchscreen builds only
+  if (board::get().display) gui::begin();
 
   printStatus(millis());  // includes the [heap] line: RAM left after start-up
   Serial.println("Type 'help' for commands.");

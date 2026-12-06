@@ -33,7 +33,7 @@ site/                       web flasher page (GitHub Pages)
    setup page opens (or browse to `http://192.168.4.1`).
 3. On the **Wi-Fi** tab, scan, pick your network and save. It joins your
    network and the hotspot turns off. Find its new address in your router,
-   on the serial console (`ip`), or (standalone build) at `http://thermostat.local`.
+   on the serial console (`ip`) (thermostat.local is not offered while Matter runs its own mDNS).
 4. On **Settings → Access**, set a web page password.
 
 Up to 5 networks can be saved; they are tried in order, and the hotspot comes
@@ -120,10 +120,10 @@ One-time setup: in the repo's **Settings → Pages**, set **Source** to
    plus electric heat strips, with a C wire.
 4. Build/upload:
    ```
-   pio run -e esp32s3-matter -t upload
+   pio run -e esp32s3 -t upload
    pio device monitor
    ```
-   For a first bench test without Matter: `-e esp32s3-standalone`.
+   The same firmware runs on the PanelLan 2.8" touchscreen and a plain DevKitC-1; the board is detected at boot.
 5. Run the control-logic tests on your PC: `pio test -e native`.
 
 If your board is a 16 MB "N16R8", uncomment the three lines in
@@ -174,9 +174,8 @@ pair                Matter pairing status and code
 
 * The control logic has 15 host unit tests (hysteresis, lockouts, fan overrun,
   sensor faults, Y/W interlock, millis() wrap).
-* Both firmware builds compile cleanly with pioarduino 55.03.39 (2026-12-04):
-  standalone uses 47% flash / 24% RAM, Matter uses 56% flash / 28% RAM.
-  Not yet run on hardware.
+* One firmware (`esp32s3`: Matter + web page + touchscreen GUI) for both
+  boards; tested on the PanelLan 2.8" touchscreen (2026-12-06).
 * On Windows, build from PowerShell or cmd, not Git Bash: the pioarduino
   installer refuses MSys/Mingw shells.
 * Configured for: single-stage A/C, electric heat (W), C wire.
