@@ -33,10 +33,21 @@ bool ntpStarted = false;
 bool mdnsStarted = false;
 DNSServer dns;
 
+bool apWanted = false;     // the setup hotspot should be up
+uint32_t apTriedAt = 0;
+
+// With Matter running, the CHIP stack also manages the Wi-Fi mode and can
+// change it under us, which makes softAP() fail with ESP_ERR_WIFI_MODE. So a
+// failed start is retried from loop() instead of being reported as success.
 void startAp() {
   if (ap || external) return;
+  apWanted = true;
+  apTriedAt = millis();
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(apName.c_str(), apPass.c_str());
+  if (!WiFi.softAP(apName.c_str(), apPass.c_str())) {
+    Serial.println("[wifi] Setup hotspot failed to start, will retry");
+    return;
+  }
   dns.setErrorReplyCode(DNSReplyCode::NoError);
   dns.start(53, "*", WiFi.softAPIP());  // captive portal: every name -> us
   ap = true;
@@ -45,6 +56,7 @@ void startAp() {
 }
 
 void stopAp() {
+  apWanted = false;
   if (!ap) return;
   dns.stop();
   WiFi.softAPdisconnect(true);
@@ -140,6 +152,7 @@ void setExternallyManaged(bool on) {
 
 void loop(uint32_t now) {
   if (ap) dns.processNextRequest();
+  if (apWanted && !ap && !external && now - apTriedAt >= 2000) startAp();
 
   if (WiFi.status() == WL_CONNECTED) {
     if (state != State::Connected) onConnected();
