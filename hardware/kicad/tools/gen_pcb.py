@@ -78,6 +78,8 @@ for c in C:
         n = pad.GetNumber()
         if n in c["pins"]:
             pad.SetNet(net(nn(c["pins"][n])))
+        elif n in c["nc"]:
+            pad.SetNet(net("unconnected-(%s-NC-Pad%s)" % (c["ref"], n)))
         elif c["pins"]:
             raise SystemExit("unmapped pad %s.%s" % (c["ref"], n))
     # hide fab/ref clutter: keep reference on silkscreen, value off
@@ -113,13 +115,13 @@ def silk(text, x, y, size=1.2, layer=pcbnew.F_SilkS):
 
 # terminal block labels (pins 1..6 along x from x0)
 j1 = [c for c in C if c["ref"] == "J1"][0]
-for i, lab in enumerate(["R", "C", "Y", "G", "W", "O/B"]):
+for i, lab in enumerate(["R", "C", "Y", "G", "W"]):
     silk(lab, j1["pcb"][0] + 5.08 * i, j1["pcb"][1] + 6.6, 1.4)
 for i, lab in enumerate(["Y", "G", "W", "O/B"]):
     pass
-silk("THERMOSTAT CARRIER rev A", 80, 75.5, 1.0)
+silk("THERMOSTAT CARRIER rev B", 68, 75.5, 1.0)
 j2 = [c for c in C if c["ref"] == "J2"][0]
-for i, lab in enumerate(["5V", "GND", "3V3", "Y", "G", "W", "O/B", "1W", "SDA", "SCL"]):
+for i, lab in enumerate(["5V", "GND", "1W", "Y", "G", "W", "SDA", "SCL"]):
     s = pcbnew.PCB_TEXT(b)
     s.SetText(lab)
     s.SetPosition(pcbnew.VECTOR2I(mm(j2["pcb"][0] - 1.8), mm(j2["pcb"][1] + 2.54 * i)))
@@ -129,7 +131,6 @@ for i, lab in enumerate(["5V", "GND", "3V3", "Y", "G", "W", "O/B", "1W", "SDA", 
     s.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_RIGHT)
     b.Add(s)
 silk("R IN 24VAC", 28, 62.2, 0.9)
-silk("5V", 105, 3.2, 0.9)
 
 b.Save(OUT)
 print("placed", len(C), "parts, nets:", len(nets))
