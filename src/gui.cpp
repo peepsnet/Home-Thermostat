@@ -393,24 +393,24 @@ void buildHome() {
   // Setup hotspot up: a router (box with two antennas) with a Wi-Fi signal above it.
   lRouter = lv_obj_create(icons);
   lv_obj_remove_style_all(lRouter);
-  lv_obj_set_size(lRouter, 24, 22);
+  lv_obj_set_size(lRouter, 18, 15);
   lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_SCROLLABLE);
-  lRouterSig = label(lRouter, LV_SYMBOL_WIFI, &lv_font_montserrat_12, C_WARN);
-  lv_obj_align(lRouterSig, LV_ALIGN_TOP_MID, 0, -1);
+  lRouterSig = label(lRouter, LV_SYMBOL_WIFI, &lv_font_montserrat_12, C_OK);
+  lv_obj_align(lRouterSig, LV_ALIGN_TOP_MID, 0, -3);
   lRouterBase = lv_obj_create(lRouter);
   lv_obj_remove_style_all(lRouterBase);
-  lv_obj_set_size(lRouterBase, 24, 7);
+  lv_obj_set_size(lRouterBase, 18, 5);
   lv_obj_align(lRouterBase, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_set_style_bg_opa(lRouterBase, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(lRouterBase, lv_color_hex(C_WARN), 0);
+  lv_obj_set_style_bg_color(lRouterBase, lv_color_hex(C_OK), 0);
   lv_obj_set_style_radius(lRouterBase, 2, 0);
   for (int i = 0; i < 2; i++) {  // antennas
     lv_obj_t* a = lv_obj_create(lRouter);
     lv_obj_remove_style_all(a);
-    lv_obj_set_size(a, 2, 5);
-    lv_obj_align(a, LV_ALIGN_BOTTOM_LEFT, i ? 18 : 3, -7);
+    lv_obj_set_size(a, 2, 3);
+    lv_obj_align(a, LV_ALIGN_BOTTOM_LEFT, i ? 13 : 3, -5);
     lv_obj_set_style_bg_opa(a, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(a, lv_color_hex(C_WARN), 0);
+    lv_obj_set_style_bg_color(a, lv_color_hex(C_OK), 0);
   }
   lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
   lMatterIco = label(icons, "M", &lv_font_montserrat_14, C_DIM);  // Matter
@@ -549,12 +549,22 @@ void refreshHome() {
     setText(lTime, "");
   }
   {
-    const bool hotspot = net::apActive() && !net::connected();
-    if (hotspot) lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
-    if (hotspot) lv_obj_add_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_remove_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : C_BAD), 0);
+    // Connected to Wi-Fi: the Wi-Fi symbol (green). Otherwise the router: green while the hotspot is up, gray when not.
+    const bool conn = net::connected();
+    if (conn) {
+      lv_obj_remove_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_style_text_color(lWifi, lv_color_hex(C_OK), 0);
+    } else {
+      lv_obj_add_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
+      const lv_color_t c = lv_color_hex(net::apActive() ? C_OK : C_DIM);
+      lv_obj_set_style_text_color(lRouterSig, c, 0);
+      for (uint32_t i = 0; i < lv_obj_get_child_count(lRouter); i++) {
+        lv_obj_t* o = lv_obj_get_child(lRouter, i);
+        if (o != lRouterSig) lv_obj_set_style_bg_color(o, c, 0);
+      }
+    }
   }
   if (updater::available()) lv_obj_remove_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
@@ -1105,7 +1115,7 @@ const WItem W_ITEMS[] = {
     {"Matter", &AppConfig::matterOn, true, true, "Apple Home, Google Home and similar apps lose the thermostat."},
     {"Web page", &AppConfig::webOn, true, true,
      "The web page, its setup hotspot page and firmware upload stop. Settings are then changed here."},
-    {"Home Assistant (MQTT)", &AppConfig::mqttEnabled, true, false, nullptr},
+    {"Home Assistant", &AppConfig::mqttEnabled, true, false, nullptr},
     {"mDNS name", &AppConfig::mdnsOn, true, true, nullptr},
     {"Update check", &AppConfig::updateCheck, true, false, nullptr},
     {"Clock sync (NTP)", &AppConfig::ntpOn, true, true, "The clock and the schedule need it."},
@@ -1171,17 +1181,26 @@ void reqPwCb(lv_event_t* e) {
 
 lv_obj_t* wReqPw = nullptr;
 
+// Keep a row's text clear of the switch on the right.
+void capLabel(lv_obj_t* r) {
+  lv_obj_t* l = lv_obj_get_child(r, 0);
+  lv_obj_set_width(l, scrW - 12 - 16 - 70);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+}
+
 void buildWireless() {
   scrWireless = newScreen();
   header(scrWireless, "Wireless");
   lv_obj_t* col = column(scrWireless);
   for (int i = 0; i < W_N; i++) {
     lv_obj_t* r = row(col, W_ITEMS[i].name);
+    capLabel(r);
     wSw[i] = lv_switch_create(r);
     lv_obj_align(wSw[i], LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(wSw[i], wirelessCb, LV_EVENT_VALUE_CHANGED, (void*)(intptr_t)i);
   }
-  lv_obj_t* r = row(col, "Require web password");
+  lv_obj_t* r = row(col, "Web password needed");
+  capLabel(r);
   wReqPw = lv_switch_create(r);
   lv_obj_align(wReqPw, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(wReqPw, reqPwCb, LV_EVENT_VALUE_CHANGED, nullptr);
