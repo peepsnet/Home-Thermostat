@@ -394,10 +394,10 @@ void buildHome() {
   else lv_obj_align(lHum, LV_ALIGN_TOP_MID, 0, 82);
   lAction = label(scrHome, "", &lv_font_montserrat_16);
   lv_obj_set_style_text_align(lAction, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_long_mode(lAction, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  lv_label_set_long_mode(lAction, landscape() ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_SCROLL_CIRCULAR);
   if (landscape()) {
-    lv_obj_set_width(lAction, 168);
-    lv_obj_set_pos(lAction, 4, 110);
+    lv_obj_set_width(lAction, 164);
+    lv_obj_set_pos(lAction, 6, 108);
   } else {
     lv_obj_set_width(lAction, scrW - 8);
     lv_obj_align(lAction, LV_ALIGN_TOP_MID, 0, 106);
@@ -426,12 +426,12 @@ void buildHome() {
   lv_obj_add_event_cb(modeBm, modeCb, LV_EVENT_VALUE_CHANGED, nullptr);
 
   btnFan = button(scrHome, "Fan: Auto", fanCb);
-  lv_obj_set_size(btnFan, 92, 38);
-  lv_obj_set_pos(btnFan, 4, landscape() ? 150 : 278);
+  lv_obj_set_size(btnFan, landscape() ? 84 : 92, 38);
+  lv_obj_set_pos(btnFan, 4, landscape() ? 154 : 278);
   lFan = lv_obj_get_child(btnFan, 0);
   btnAway = button(scrHome, "Away", awayCb);
-  lv_obj_set_size(btnAway, 80, 38);
-  lv_obj_set_pos(btnAway, 100, landscape() ? 150 : 278);
+  lv_obj_set_size(btnAway, landscape() ? 76 : 80, 38);
+  lv_obj_set_pos(btnAway, landscape() ? 92 : 100, landscape() ? 154 : 278);
   lAway = lv_obj_get_child(btnAway, 0);
   lv_obj_t* gear = button(scrHome, LV_SYMBOL_SETTINGS, openSettingsCb);
   lv_obj_set_size(gear, 52, 38);
