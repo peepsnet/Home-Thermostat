@@ -38,6 +38,17 @@
 
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
+#include <mbedtls/platform.h>
+
+// TLS (GitHub update check) needs two 16 kB buffers per connection, and the
+// core puts them in internal RAM, which Matter, Bluetooth, Wi-Fi and the
+// screen already use up (the largest free piece is ~10 kB). Send mbedTLS to
+// the 2 MB PSRAM instead; internal RAM is only the fallback.
+static void* tlsCalloc(size_t n, size_t size) {
+  void* p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+static void tlsFree(void* p) { heap_caps_free(p); }  // works for either heap
 
 #ifndef USE_MATTER
 #define USE_MATTER 1
@@ -610,6 +621,7 @@ void setup() {
   delay(200);
   Serial.printf("\r\nHome Thermostat %s (%s, %s) starting\r\n", FW_VERSION, FW_VARIANT, FW_COMMIT);
 
+  if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0) mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);
   settings::load(config);
   relaysInit();
   static Controller controller(controllerSettings(DEFAULT_COOL_SETPOINT_C, DEFAULT_HEAT_SETPOINT_C));

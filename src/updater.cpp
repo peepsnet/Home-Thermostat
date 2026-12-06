@@ -40,8 +40,13 @@ void setStatus(const String& s) {
   status = s;
 }
 
-// TLS needs roughly 40 kB of internal RAM in one piece; don't even try below that.
-bool enoughMemory() { return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 40000; }
+// TLS needs about 40 kB in one piece: from PSRAM when the board has it (see
+// main.cpp), otherwise internal RAM. Don't even try below that.
+bool enoughMemory() {
+  if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) > 65536)
+    return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 6000;  // socket + stack bits
+  return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 40000;
+}
 
 bool fetchLatest() {
   WiFiClientSecure c;
