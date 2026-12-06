@@ -77,6 +77,32 @@ uint32_t Controller::lockoutRemainingMs(uint32_t nowMs) const {
   return elapsed >= s_.minOffMs ? 0 : s_.minOffMs - elapsed;
 }
 
+void Controller::clearLockout(uint32_t nowMs) {
+  if (call_ != Call::None) return;
+  started_ = true;
+  callEndMs_ = nowMs - s_.minOffMs;
+}
+
+static float roundHalf(float x) {
+  const float r = x * 2.0f;
+  // Round half away from zero without <cmath>.
+  const long n = (long)(r < 0 ? r - 0.5f : r + 0.5f);
+  return (float)n / 2.0f;
+}
+
+float snapC(float c, bool unitsF) {
+  if (c != c) return c;
+  if (!unitsF) return roundHalf(c);
+  const float f = roundHalf(c * 9.0f / 5.0f + 32.0f);
+  return (f - 32.0f) * 5.0f / 9.0f;
+}
+
+float snapDeltaC(float d, bool unitsF) {
+  if (d != d) return d;
+  if (!unitsF) return roundHalf(d);
+  return roundHalf(d * 9.0f / 5.0f) * 5.0f / 9.0f;
+}
+
 Outputs Controller::tick(uint32_t nowMs) {
   if (!started_) {
     // Treat boot as "compressor just stopped" so the minimum off time is

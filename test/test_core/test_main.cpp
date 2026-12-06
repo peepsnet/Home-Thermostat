@@ -299,6 +299,32 @@ void test_millis_wraparound() {
   TEST_ASSERT_TRUE(c.tick(t).y);
 }
 
+void test_clear_lockout_allows_start() {
+  Controller c(coolOnly());
+  c.setMode(Mode::Cool);
+  c.updateTemperature(27.0f, 1000);
+  TEST_ASSERT_FALSE(c.tick(1000).y);  // boot lockout
+  c.clearLockout(2000);
+  TEST_ASSERT_EQUAL_UINT32(0, c.lockoutRemainingMs(2000));
+  c.updateTemperature(27.0f, 2000);
+  TEST_ASSERT_TRUE(c.tick(2000).y);
+}
+
+static float toF(float c) { return c * 9.0f / 5.0f + 32.0f; }
+
+void test_snap_half_degrees() {
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 76.0f, toF(snapC(24.5f, true)));   // 76.1 F
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 62.5f, toF(snapC(17.0f, true)));   // 62.6 F
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 68.0f, toF(snapC(20.0f, true)));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 20.5f, snapC(20.6f, false));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 21.0f, snapC(20.8f, false));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, snapDeltaC(2.78f, true) * 1.8f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, -1.5f, snapDeltaC(-1.6f, false));
+  // Already on a half degree: unchanged after a round trip.
+  const float c = snapC(24.7f, true);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, c, snapC(c, true));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_boots_off_with_everything_open);
@@ -321,5 +347,7 @@ int main(int, char**) {
   RUN_TEST(test_no_freeze_protection_without_heat);
   RUN_TEST(test_long_run_alert);
   RUN_TEST(test_millis_wraparound);
+  RUN_TEST(test_clear_lockout_allows_start);
+  RUN_TEST(test_snap_half_degrees);
   return UNITY_END();
 }

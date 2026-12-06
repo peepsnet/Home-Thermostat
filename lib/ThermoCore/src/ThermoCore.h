@@ -94,6 +94,8 @@ class Controller {
   // Feed a fresh temperature reading (degrees C). Out-of-range values are
   // treated as a sensor fault.
   void updateTemperature(float c, uint32_t nowMs);
+  // Forget the last reading (shows "--" and faults until a new one arrives).
+  void clearReading() { haveReading_ = false; }
 
   // Run the control step. Call often (e.g. every loop or once per second).
   Outputs tick(uint32_t nowMs);
@@ -108,6 +110,10 @@ class Controller {
 
   // Milliseconds left before the compressor may start again (0 = free).
   uint32_t lockoutRemainingMs(uint32_t nowMs) const;
+
+  // Testing only: end the compressor minimum-off wait now. Does nothing while
+  // a call is running.
+  void clearLockout(uint32_t nowMs);
 
   const Settings& settings() const { return s_; }
 
@@ -136,5 +142,12 @@ class Controller {
   uint32_t callStartMs_ = 0;
   uint32_t callEndMs_ = 0;
 };
+
+// Temperatures are only ever set in half-degree steps of the display unit
+// (68.0, 68.5 F or 20.0, 20.5 C). Values are stored in Celsius, so these
+// round a Celsius value to the nearest .0/.5 in the given unit.
+float snapC(float c, bool unitsF);
+// Same for a temperature difference (deadband, swing, offset).
+float snapDeltaC(float d, bool unitsF);
 
 }  // namespace thermo

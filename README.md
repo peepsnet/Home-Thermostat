@@ -168,11 +168,34 @@ mode cool           off | cool | heat | auto | fan
 cool 76             cooling setpoint in °F (or "cool 24.5c")
 heat 68             heating setpoint
 pair                Matter pairing status and code
+reboot              restart the thermostat
 ```
+
+Temperatures are always whole or half degrees (68, 68.5 °F; 20, 20.5 °C) in
+the chosen display unit. Anything else typed in the web page, the console,
+MQTT or Matter is rounded to the nearest half degree.
+
+### Test mode
+
+For bench testing without waiting for the room to change temperature:
+
+```
+test on [minutes]   start test mode, 1-30 min (default 30)
+test temp 80        fake the room temperature (°F, or "test temp 26.5c")
+test temp off       back to the real sensor, still in test mode
+test lockout        skip the 5-minute compressor rest once (test mode only)
+test status         time left and fake temperature
+test off            end test mode
+```
+
+Test mode is never saved: a restart ends it, and it ends by itself after 30
+minutes at most (running `test on` again restarts the clock, still capped at
+30 minutes). While it is on the touchscreen shows "TEST m:ss" and the web page
+a banner.
 
 ## Status
 
-* The control logic has 15 host unit tests (hysteresis, lockouts, fan overrun,
+* The control logic has 22 host unit tests (hysteresis, lockouts, fan overrun,
   sensor faults, Y/W interlock, millis() wrap).
 * One firmware (`esp32s3`: Matter + web page + touchscreen GUI) for both
   boards; tested on the PanelLan 2.8" touchscreen (2026-12-06).

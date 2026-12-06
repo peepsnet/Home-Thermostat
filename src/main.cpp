@@ -95,6 +95,36 @@ static inline float c2f(float c) { return c * 9.0f / 5.0f + 32.0f; }
 static inline float f2c(float f) { return (f - 32.0f) * 5.0f / 9.0f; }
 
 // ---------------------------------------------------------------------------
+// Test mode (serial console only). Replaces the room temperature with a value
+// typed on the console so the equipment can be exercised on the bench. It is
+// never saved, so a restart always ends it, and it ends by itself after at
+// most 30 minutes; it cannot be extended past that.
+// ---------------------------------------------------------------------------
+namespace testmode {
+constexpr uint32_t MAX_MS = 30UL * 60UL * 1000UL;
+static bool active = false;
+static uint32_t startedAt = 0;
+static uint32_t lengthMs = 0;
+static float tempC = NAN;  // NAN = still using the real sensor
+static uint32_t lastFeed = 0;
+
+static uint32_t remainingMs(uint32_t now) {
+  if (!active) return 0;
+  const uint32_t e = now - startedAt;
+  return e >= lengthMs ? 0 : lengthMs - e;
+}
+static void end(const char* why) {
+  if (!active) return;
+  active = false;
+  const bool faked = !isnan(tempC);
+  tempC = NAN;
+  // Don't keep showing the fake value: wait for the real sensor.
+  if (faked && ctlPtr) ctlPtr->clearReading();
+  Serial.printf("[test] Test mode OFF (%s); back to the real sensor\r\n", why);
+}
+}  // namespace testmode
+
+// ---------------------------------------------------------------------------
 // Relays
 // ---------------------------------------------------------------------------
 // Relay polarity comes from the settings (relayActiveLow). It is read once at
@@ -183,8 +213,8 @@ static void saveState() {
 static void loadState() {
   uint8_t m = prefs.getUChar("mode", (uint8_t)Mode::Off);
   if (m > (uint8_t)Mode::FanOnly) m = (uint8_t)Mode::Off;
-  ctlPtr->setHeatSetpoint(prefs.getFloat("heat", DEFAULT_HEAT_SETPOINT_C));
-  ctlPtr->setCoolSetpoint(prefs.getFloat("cool", DEFAULT_COOL_SETPOINT_C));
+  ctlPtr->setHeatSetpoint(thermo::snapC(prefs.getFloat("heat", DEFAULT_HEAT_SETPOINT_C), config.unitsF));
+  ctlPtr->setCoolSetpoint(thermo::snapC(prefs.getFloat("cool", DEFAULT_COOL_SETPOINT_C), config.unitsF));
   ctlPtr->setFanAlwaysOn(prefs.getBool("fan", false));
   ctlPtr->setMode((Mode)m);
 }
@@ -218,6 +248,18 @@ static MatterThermostat::ThermostatMode_t toMatter(Mode m) {
 // The heat sequence is fixed when Matter starts, so changing "heat installed"
 // takes effect in Matter after a restart (the web UI says so).
 static bool matterHeat = false;
+// Changes from Matter controllers arrive through the endpoint's callbacks
+// (on the Matter thread) and are applied in matterPoll(). The endpoint's
+// getters are not used: they return a cache that starts at the library's
+// defaults (24 C / 16 C) and was seen to stay there after our own writes,
+// which overwrote the saved setpoints after every boot.
+// Anything that arrives in the first seconds after start-up is Matter
+// settling, not a user, and is ignored; then the saved settings are pushed.
+static uint32_t matterSyncUntil = 0;
+static bool matterSynced = false;
+static volatile bool mPendMode = false, mPendCool = false, mPendHeat = false;
+static volatile int mNewMode = 0;
+static volatile float mNewCool = 0, mNewHeat = 0;
 
 static void matterPushSettings() {
   if (!matterStat.setMode(toMatter(ctlPtr->mode()))) {
@@ -238,11 +280,35 @@ static void matterSetup() {
     matterStat.begin(MatterThermostat::THERMOSTAT_SEQ_OP_COOLING,
                      MatterThermostat::THERMOSTAT_AUTO_MODE_DISABLED);
   }
+  matterStat.onChangeMode([](MatterThermostat::ThermostatMode_t m) {
+    mNewMode = (int)m;
+    mPendMode = true;
+    return true;
+  });
+  matterStat.onChangeCoolingSetpoint([](double c) {
+    mNewCool = (float)c;
+    mPendCool = true;
+    return true;
+  });
+  matterStat.onChangeHeatingSetpoint([](double c) {
+    mNewHeat = (float)c;
+    mPendHeat = true;
+    return true;
+  });
   // A humidity endpoint is only added when an SHT31 is found at boot. Adding
   // one after pairing may need the device to be paired again.
   if (humidity::present()) matterHumidityOn = matterHumidity.begin(50.0);
   Matter.begin();
+#if CHIP_DEVICE_CONFIG_ENABLE_WIFI_AP
+  // Our setup hotspot is ours to manage: stop Matter's Wi-Fi manager from
+  // switching the access point off.
+  chip::DeviceLayer::PlatformMgr().LockChipStack();
+  chip::DeviceLayer::ConnectivityMgr().SetWiFiAPMode(chip::DeviceLayer::ConnectivityManager::kWiFiAPMode_ApplicationControlled);
+  chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  Serial.println("[wifi] Matter told the setup hotspot is ours");
+#endif
   matterPushSettings();  // local settings (from flash) are the truth at boot
+  matterSyncUntil = millis() + 15000;
 
   if (!Matter.isDeviceCommissioned()) {
     Serial.println("[matter] Not commissioned. Add it in Apple Home / Google Home / Home Assistant:");
@@ -262,25 +328,52 @@ static void matterPoll(uint32_t now) {
   net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
   if (!Matter.isDeviceCommissioned()) matterBleAdvertising(!net::connected());
 
+  if ((int32_t)(now - matterSyncUntil) < 0 || !matterSynced) {
+    mPendMode = mPendCool = mPendHeat = false;  // start-up noise, not a user
+    if ((int32_t)(now - matterSyncUntil) >= 0) {
+      matterSynced = true;
+      matterPushSettings();  // the saved settings are the truth
+      Serial.printf("[matter] synced: mode=%s cool=%.1fF heat=%.1fF\r\n", Controller::modeName(ctlPtr->mode()),
+                    c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()));
+    }
+    return;
+  }
+
   bool changed = false;
-  const Mode m = fromMatter(matterStat.getMode());
-  if (m != ctlPtr->mode()) {
-    ctlPtr->setMode(m);
-    changed = true;
-  }
-  const float cool = (float)matterStat.getCoolingSetpoint();
-  if (fabsf(cool - ctlPtr->coolSetpoint()) > 0.01f) {
-    ctlPtr->setCoolSetpoint(cool);
-    changed = true;
-  }
-  if (matterHeat) {
-    const float heat = (float)matterStat.getHeatingSetpoint();
-    if (fabsf(heat - ctlPtr->heatSetpoint()) > 0.01f) {
-      ctlPtr->setHeatSetpoint(heat);
+  if (mPendMode) {
+    mPendMode = false;
+    const Mode m = fromMatter((MatterThermostat::ThermostatMode_t)mNewMode);
+    if (m != ctlPtr->mode()) {
+      ctlPtr->setMode(m);
       changed = true;
     }
   }
+  // Setpoints from Matter are rounded to a half degree; if that moved them,
+  // the rounded values are sent back so Matter shows what is really used.
+  bool snapped = false;
+  if (mPendCool) {
+    mPendCool = false;
+    const float cool = mNewCool;
+    const float s = thermo::snapC(cool, config.unitsF);
+    if (fabsf(s - ctlPtr->coolSetpoint()) > 0.01f) {
+      ctlPtr->setCoolSetpoint(s);
+      changed = true;
+    }
+    snapped |= fabsf(s - cool) > 0.02f;
+  }
+  if (mPendHeat && matterHeat) {
+    mPendHeat = false;
+    const float heat = mNewHeat;
+    const float s = thermo::snapC(heat, config.unitsF);
+    if (fabsf(s - ctlPtr->heatSetpoint()) > 0.01f) {
+      ctlPtr->setHeatSetpoint(s);
+      changed = true;
+    }
+    snapped |= fabsf(s - heat) > 0.02f;
+  }
+  if (snapped && !changed) matterPushSettings();
   if (changed) {
+    if (snapped) matterPushSettings();
     schedule::onManualSetpointChange();
     Serial.printf("[matter] mode=%s cool=%.1fF heat=%.1fF\r\n", Controller::modeName(ctlPtr->mode()),
                   c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()));
@@ -320,19 +413,19 @@ void setMode(Mode m) {
 }
 void setCoolSetpointC(float c) {
   if (c < 10 || c > 35) return;
-  ctlPtr->setCoolSetpoint(c);
+  ctlPtr->setCoolSetpoint(thermo::snapC(c, config.unitsF));
   schedule::onManualSetpointChange();
   localChanged();
 }
 void setHeatSetpointC(float c) {
   if (c < 7 || c > 32) return;
-  ctlPtr->setHeatSetpoint(c);
+  ctlPtr->setHeatSetpoint(thermo::snapC(c, config.unitsF));
   schedule::onManualSetpointChange();
   localChanged();
 }
 void setSetpointsFromSchedule(float heatC, float coolC) {
-  ctlPtr->setHeatSetpoint(heatC);
-  ctlPtr->setCoolSetpoint(coolC);  // cool wins if the gap is too small
+  ctlPtr->setHeatSetpoint(thermo::snapC(heatC, config.unitsF));
+  ctlPtr->setCoolSetpoint(thermo::snapC(coolC, config.unitsF));  // cool wins if the gap is too small
   localChanged();
 }
 float humidity() { return humidity::hasReading() ? humidity::relativeHumidity() : NAN; }
@@ -352,7 +445,9 @@ bool configChanged() {
     requestReboot(1500);
     return ok;
   }
-  ctlPtr->applySettings(controllerSettings(ctlPtr->coolSetpoint(), ctlPtr->heatSetpoint()));
+  // Display units may have changed: keep the setpoints on half degrees.
+  ctlPtr->applySettings(controllerSettings(thermo::snapC(ctlPtr->coolSetpoint(), config.unitsF),
+                                           thermo::snapC(ctlPtr->heatSetpoint(), config.unitsF)));
   net::reconfigure(config);
   mqtt::reconfigure(config);
   localChanged();  // setpoints may have moved to respect a new deadband
@@ -369,6 +464,10 @@ void exitMaintenance() { maintenance = false; }
 bool inMaintenance() { return maintenance; }
 
 uint8_t brightness() { return backlight::level(); }
+
+bool testActive() { return testmode::active; }
+uint32_t testLeftS() { return testmode::remainingMs(millis()) / 1000; }
+float testTempC() { return testmode::active ? testmode::tempC : NAN; }
 
 static const char* modeKey(Mode m) {
   switch (m) {
@@ -411,6 +510,11 @@ void stateJson(JsonObject o) {
   o["heatEnabled"] = config.heatEnabled;
   o["unitsF"] = config.unitsF;
   o["maintenance"] = maintenance;
+  if (testmode::active) {
+    JsonObject t = o["test"].to<JsonObject>();
+    t["leftS"] = testmode::remainingMs(now) / 1000;
+    if (!isnan(testmode::tempC)) t["tempC"] = testmode::tempC;
+  }
   o["freezeProtecting"] = c.freezeProtecting();
   o["longRunAlert"] = c.longRunAlert();
   o["longRunAlertMin"] = config.longRunAlertMin;
@@ -537,6 +641,11 @@ static void printStatus(uint32_t now) {
                 c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()),
                 (unsigned long)(ctlPtr->lockoutRemainingMs(now) / 1000), ctlPtr->sensorFault(), applied.y,
                 applied.g, applied.w, net::ip().c_str());
+  if (testmode::active) {
+    Serial.printf("[test] TEST MODE ON, %lu s left, room temp %s\r\n",
+                  (unsigned long)(testmode::remainingMs(now) / 1000),
+                  isnan(testmode::tempC) ? "from sensor" : (String(c2f(testmode::tempC), 1) + "F (fake)").c_str());
+  }
   Serial.printf("[heap] internal free=%u min=%u largest=%u  psram free=%u\r\n",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
@@ -608,9 +717,82 @@ static void handleCommand(String line, uint32_t now) {
     } else {
       Serial.println(err);
     }
+  } else if (cmd == "reboot" || cmd == "restart") {
+    Serial.println("Rebooting...");
+    app::requestReboot(300);
+  } else if (cmd == "test") {
+    String sub = argL, rest;
+    const int sp2 = sub.indexOf(' ');
+    if (sp2 >= 0) {
+      rest = sub.substring(sp2 + 1);
+      sub = sub.substring(0, sp2);
+    }
+    if (sub == "on") {
+      long mins = rest.length() ? rest.toInt() : 30;
+      if (mins < 1 || mins > 30) {
+        Serial.println("Test mode runs 1-30 minutes: test on [minutes]");
+        return;
+      }
+      // Starting again restarts the clock but never beyond 30 minutes from now.
+      testmode::active = true;
+      testmode::startedAt = now;
+      testmode::lengthMs = min((uint32_t)mins * 60000UL, testmode::MAX_MS);
+      Serial.printf("[test] Test mode ON for %ld min. 'test temp 80' sets the room temperature, 'test off' ends it.\r\n", mins);
+    } else if (sub == "off") {
+      if (!testmode::active) Serial.println("Test mode is not on");
+      testmode::end("turned off");
+    } else if (sub == "temp") {
+      if (!testmode::active) {
+        Serial.println("Start test mode first: test on [minutes]");
+        return;
+      }
+      if (rest == "off" || rest == "sensor") {
+        if (!isnan(testmode::tempC)) ctlPtr->clearReading();
+        testmode::tempC = NAN;
+        Serial.println("[test] Room temperature from the real sensor again");
+        return;
+      }
+      float c;
+      rest.trim();
+      const bool celsius = rest.endsWith("c");
+      if (celsius || rest.endsWith("f")) rest.remove(rest.length() - 1);
+      if (rest.length() == 0) {
+        Serial.println("usage: test temp 80   (F)  or  test temp 26.5c  or  test temp off");
+        return;
+      }
+      c = celsius ? rest.toFloat() : f2c(rest.toFloat());
+      if (c < 0.0f || c > 45.0f) {
+        Serial.println("Test temperature must be 32-113 F (0-45 C)");
+        return;
+      }
+      testmode::tempC = thermo::snapC(c, config.unitsF);
+      testmode::lastFeed = now - SENSOR_PERIOD_MS;  // use it right away
+      Serial.printf("[test] Room temperature set to %.1fF (fake)\r\n", c2f(testmode::tempC));
+    } else if (sub == "lockout") {
+      if (!testmode::active) {
+        Serial.println("Start test mode first: test on [minutes]");
+        return;
+      }
+      if (ctlPtr->call() != Call::None) {
+        Serial.println("Equipment is running; the lockout only applies while idle");
+        return;
+      }
+      ctlPtr->clearLockout(now);
+      Serial.println("[test] Compressor wait cleared (normally 5 min to protect the compressor)");
+    } else if (sub == "" || sub == "status") {
+      if (!testmode::active) Serial.println("Test mode is off");
+      printStatus(now);
+    } else {
+      Serial.println("usage: test on [1-30 min] | test off | test temp <F>|<C>c|off | test lockout | test status");
+      return;
+    }
+    if (sub != "" && sub != "status") printStatus(now);
   } else if (cmd == "ip") {
-    Serial.printf("ip=%s ssid=%s hotspot=%s\r\n", net::ip().c_str(), net::ssid().c_str(),
-                  net::apActive() ? net::apSsid().c_str() : "off");
+    static const char* modes[] = {"off", "sta", "ap", "ap+sta"};
+    const int wm = (int)WiFi.getMode();
+    Serial.printf("ip=%s ssid=%s hotspot=%s wifiMode=%s apClients=%d channel=%d\r\n", net::ip().c_str(),
+                  net::ssid().c_str(), net::apActive() ? net::apSsid().c_str() : "off",
+                  wm >= 0 && wm <= 3 ? modes[wm] : "?", WiFi.softAPgetStationNum(), (int)WiFi.channel());
 #if USE_MATTER
   } else if (cmd == "pair") {
     Serial.printf("commissioned=%d connected=%d code=%s\r\n", Matter.isDeviceCommissioned(),
@@ -618,7 +800,9 @@ static void handleCommand(String line, uint32_t now) {
     Serial.printf("QR: %s\r\n", Matter.getOnboardingQRCodeUrl().c_str());
 #endif
   } else {
-    Serial.println("commands: status | version | ip | mode off|cool|heat|auto|fan | fan auto|on | cool <F> | heat <F> | wifi <ssid> <password> | pair");
+    Serial.println("commands: status | version | ip | mode off|cool|heat|auto|fan | fan auto|on | cool <F> | heat <F> | wifi <ssid> <password> | pair | reboot");
+    Serial.println("testing:  test on [1-30 min] | test temp <F> (or 26.5c, or off) | test lockout | test off | test status");
+    Serial.println("          Test mode fakes the room temperature, ends by itself after 30 min at most, and never survives a restart.");
   }
 }
 
@@ -708,6 +892,8 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
 
+  if (testmode::active && testmode::remainingMs(now) == 0) testmode::end("time is up");
+
   // Room temperature from the chosen sensor (DS18B20 or SHT31).
   float c;
   const bool dsNew = sensor.poll(now, c);
@@ -721,8 +907,17 @@ void loop() {
   } else {
     tempNew = dsNew;
   }
+  if (tempNew) c += config.sensorOffsetC;
+  if (testmode::active && !isnan(testmode::tempC)) {
+    // Test mode: the typed temperature replaces the sensor, fed at the
+    // sensor's normal rate so the controller doesn't see it as stale.
+    tempNew = now - testmode::lastFeed >= SENSOR_PERIOD_MS;
+    if (tempNew) {
+      testmode::lastFeed = now;
+      c = testmode::tempC;
+    }
+  }
   if (tempNew) {
-    c += config.sensorOffsetC;
     ctlPtr->updateTemperature(c, now);
 #if USE_MATTER
     matterReportTemperature(c, now);

@@ -15,11 +15,15 @@
 constexpr size_t MAX_WIFI_NETWORKS = 5;
 constexpr size_t SCHEDULE_PERIODS = 4;  // per day type (wake, leave, return, sleep)
 
+// Fahrenheit to Celsius for the defaults below, so every default is an exact
+// half degree in Fahrenheit (the default unit).
+constexpr float F2C(float f) { return (f - 32.0f) * 5.0f / 9.0f; }
+
 struct SchedulePeriod {
   bool on = true;
   uint16_t startMin = 0;  // minutes after midnight
-  float heatC = 20.0f;
-  float coolC = 24.5f;
+  float heatC = F2C(68);
+  float coolC = F2C(76);
 };
 
 struct WifiNetwork {
@@ -36,15 +40,15 @@ struct AppConfig {
   // Takes effect after a restart.
   bool relayActiveLow = RELAY_ACTIVE_LOW != 0;
   uint8_t board = 0;  // 0 = auto-detect, 1 = 2.8" touchscreen, 2 = devkit (no screen); restart to apply
-  float hysteresisC = 0.5f;    // switching band each side of setpoint
-  float deadbandC = 2.78f;     // minimum heat-to-cool gap (5 F)
+  float hysteresisC = 5.0f / 9.0f;  // switching band each side of setpoint (1 F)
+  float deadbandC = 25.0f / 9.0f;   // minimum heat-to-cool gap (5 F)
   float sensorOffsetC = 0.0f;  // calibration
   uint16_t minOffS = 300;      // compressor minimum off time
   uint16_t minOnS = 180;       // compressor minimum run time
   uint16_t fanOverrunS = 60;   // blower run-on after a call ends
   bool unitsF = true;          // display units
   bool freezeProtect = true;   // heat below freezeC in any mode
-  float freezeC = 7.2f;        // 45 F
+  float freezeC = F2C(45);
   uint16_t longRunAlertMin = 120;  // alert if one call runs this long, 0 = off
   uint16_t filterHours = 300;      // fan hours between filter changes, 0 = off
   uint8_t tempSource = 0;          // 0 = DS18B20, 1 = SHT31
@@ -52,17 +56,17 @@ struct AppConfig {
   // --- Schedule / away ------------------------------------------------------
   bool scheduleEnabled = false;
   SchedulePeriod weekday[SCHEDULE_PERIODS] = {
-      {true, 6 * 60, 20.0f, 24.5f},    // wake   68 / 76 F
-      {true, 8 * 60, 17.0f, 27.5f},    // leave  62.5 / 81.5 F
-      {true, 17 * 60, 20.0f, 24.5f},   // return 68 / 76 F
-      {true, 22 * 60, 18.5f, 25.5f}};  // sleep  65 / 78 F
+      {true, 6 * 60, F2C(68), F2C(76)},    // wake
+      {true, 8 * 60, F2C(62), F2C(82)},    // leave
+      {true, 17 * 60, F2C(68), F2C(76)},   // return
+      {true, 22 * 60, F2C(65), F2C(78)}};  // sleep
   SchedulePeriod weekend[SCHEDULE_PERIODS] = {
-      {true, 7 * 60, 20.0f, 24.5f},
-      {false, 9 * 60, 20.0f, 24.5f},
-      {false, 17 * 60, 20.0f, 24.5f},
-      {true, 23 * 60, 18.5f, 25.5f}};
-  float awayHeatC = 15.5f;  // 60 F
-  float awayCoolC = 29.5f;  // 85 F
+      {true, 7 * 60, F2C(68), F2C(76)},
+      {false, 9 * 60, F2C(68), F2C(76)},
+      {false, 17 * 60, F2C(68), F2C(76)},
+      {true, 23 * 60, F2C(65), F2C(78)}};
+  float awayHeatC = F2C(60);
+  float awayCoolC = F2C(85);
 
   // --- Updates ----------------------------------------------------------------
   bool updateCheck = true;  // look for new GitHub releases once a day
@@ -108,6 +112,10 @@ void toJson(const AppConfig& cfg, JsonObject out, bool includeSecrets);
 // Apply only the keys present in `in`, validating each. Returns false and
 // sets `err` on the first invalid value; `cfg` is left untouched then.
 bool merge(AppConfig& cfg, JsonObjectConst in, String& err);
+
+// Round every temperature to a .0/.5 step of the display unit (and keep the
+// heat/cool gaps). merge() and load() do this; call it after changing unitsF.
+void snapTemps(AppConfig& cfg);
 
 // Wi-Fi list helpers. Return false with err on invalid input.
 bool upsertWifi(AppConfig& cfg, const String& ssid, const String* pass, String& err);

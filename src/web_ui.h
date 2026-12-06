@@ -59,6 +59,7 @@ progress{width:100%}
 <button data-t="history">History</button><button data-t="settings">Settings</button><button data-t="system">System</button></nav>
 <main>
 <section id="home">
+ <div id="testBan" class="banner" hidden></div>
  <div id="fault" class="banner" hidden>Temperature sensor fault: heating and cooling are off until it reads again.</div>
  <div id="freeze" class="banner" hidden>Freeze protection is heating the house because it dropped below the freeze limit.</div>
  <div id="longrun" class="banner" hidden></div>
@@ -135,8 +136,8 @@ progress{width:100%}
   <div><label>Display units</label><select name="unitsF"><option value="1">°F</option><option value="0">°C</option></select></div>
   <div><label>Minimum gap heat → cool (<span class="u"></span>)</label><input name="deadband" type="number" step="0.5">
    <p class="hint">5 to 10 °F. Auto mode heats below the heat setpoint and cools above the cool setpoint.</p></div>
-  <div><label>Swing each side of setpoint (<span class="u"></span>)</label><input name="hysteresis" type="number" step="0.1"></div>
-  <div><label>Sensor calibration offset (<span class="u"></span>)</label><input name="offset" type="number" step="0.1"></div>
+  <div><label>Swing each side of setpoint (<span class="u"></span>)</label><input name="hysteresis" type="number" min="0.5" step="0.5"></div>
+  <div><label>Sensor calibration offset (<span class="u"></span>)</label><input name="offset" type="number" step="0.5"></div>
  </div></div>
  <div class="card" data-g="equip"><h2>Temperature sensor</h2><div class="f">
   <div><label>Room temperature from</label><select name="tempSource"><option value="0">DS18B20 probe</option><option value="1">SHT31 (temperature + humidity)</option></select></div>
@@ -234,6 +235,8 @@ let S=null,CFG=null;
 const F=()=>S?S.unitsF:true;
 const t2u=c=>F()?c*9/5+32:c, u2t=v=>F()?(v-32)*5/9:v, d2u=c=>F()?c*1.8:c, u2d=v=>F()?v/1.8:v;
 const fmt=(c,dp)=>c==null?'--':t2u(c).toFixed(dp??(F()?0:1))+'°';
+// Setpoints are always .0 or .5: whole °F show without a decimal.
+const fmtSp=c=>{const h=Math.round(t2u(c)*2)/2;return(Number.isInteger(h)&&F()?h.toFixed(0):h.toFixed(1))+'°'};
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,body,method){
  const o=body!==undefined?{method:method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
@@ -252,6 +255,8 @@ function render(){
  if(!S)return;
  $('#temp').textContent=S.hasTemp?fmt(S.tempC,1):'--';
  $('#fault').hidden=!S.fault;
+ $('#testBan').hidden=!S.test;
+ if(S.test)$('#testBan').textContent=`TEST MODE (from the serial console): ${S.test.tempC!=null?'room temperature is faked at '+fmtSp(S.test.tempC):'using the real sensor'}. Ends by itself in ${Math.ceil(S.test.leftS/60)} min.`;
  $('#freeze').hidden=!S.freezeProtecting;
  $('#longrun').hidden=!S.longRunAlert;
  $('#longrun').textContent=`The ${S.y?'A/C':'heat'} has run over ${S.longRunAlertMin} minutes without reaching the setpoint. Check the equipment and the filter.`;
@@ -282,7 +287,7 @@ function render(){
   b.hidden=!S.heatEnabled&&(b.dataset.m==='heat'||b.dataset.m==='auto')});
  $$('#fan button').forEach(b=>b.classList.toggle('on',(b.dataset.f==='1')===S.fanOn));
  $('#heatBox').style.opacity=S.heatEnabled?1:.4;
- $('#heatV').textContent=fmt(S.heatC);$('#coolV').textContent=fmt(S.coolC);
+ $('#heatV').textContent=fmtSp(S.heatC);$('#coolV').textContent=fmtSp(S.coolC);
  $('#gapHint').textContent=`Heat and cool stay at least ${d2u(S.deadbandC).toFixed(F()?0:1)}° apart.`;
  const w=S.wifi;$('#net').textContent=w.connected?`${w.ssid} · ${w.ip}`:(w.ap?`Setup hotspot ${w.apSsid}`:'Offline');
  $('#about').innerHTML=`Version <b>${S.version}</b> (${S.commit})<br>${S.board}${S.boardAuto?' (detected)':''}<br>Up ${Math.floor(S.uptimeS/3600)} h ${Math.floor(S.uptimeS%3600/60)} min · Wi-Fi ${w.connected?w.rssi+' dBm':'off'} · MQTT ${S.mqtt.enabled?(S.mqtt.connected?'connected':'not connected'):'off'} · Screen ${S.display.brightness}%`;
@@ -300,7 +305,7 @@ $$('#fan button').forEach(b=>b.onclick=async()=>{try{S=await api('/api/control',
 let spTimer=null,pend={};
 $$('[data-sp]').forEach(b=>b.onclick=()=>{
  const k=b.dataset.sp,step=F()?1:0.5,cur=t2u(k==='heat'?S.heatC:S.coolC);
- const v=u2t(Math.round((cur+step*b.dataset.d)/step)*step);
+ const q=cur/step,v=u2t((b.dataset.d>0?Math.floor(q+0.001)+1:Math.ceil(q-0.001)-1)*step);
  if(k==='heat'){S.heatC=v;if(S.coolC<v+S.deadbandC)S.coolC=v+S.deadbandC;pend.heatC=v}
  else{S.coolC=v;if(S.heatC>v-S.deadbandC)S.heatC=v-S.deadbandC;pend.coolC=v}
  render();clearTimeout(spTimer);

@@ -177,6 +177,20 @@ void setExternallyManaged(bool on) {
 
 void loop(uint32_t now) {
   if (ap) dns.processNextRequest();
+  // Matter's Wi-Fi manager also sets the Wi-Fi mode and can switch the
+  // access point off behind our back (seen right after boot). If the
+  // hotspot should be up but the radio is no longer in AP mode, start it
+  // again.
+  static uint32_t lastApCheck = 0;
+  if (ap && now - lastApCheck >= 2000) {
+    lastApCheck = now;
+    if (!(WiFi.getMode() & WIFI_MODE_AP)) {
+      Serial.println("[wifi] Setup hotspot was switched off by Matter; restarting it");
+      dns.stop();
+      ap = false;
+      apTriedAt = now;  // apWanted is still set: restarted below after 2 s
+    }
+  }
   if (apWanted && !ap && !external && now - apTriedAt >= 2000) startAp();
 
   if (WiFi.status() == WL_CONNECTED) {
