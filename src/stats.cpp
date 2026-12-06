@@ -62,7 +62,7 @@ void addMinutes(uint32_t& acc, uint16_t* dst) {
 void begin() {
   prefs.begin("stats", false);
   memset(days, 0, sizeof days);
-  if (prefs.getBytesLength("days") == sizeof days) prefs.getBytes("days", days, sizeof days);
+  if (prefs.isKey("days") && prefs.getBytesLength("days") == sizeof days) prefs.getBytes("days", days, sizeof days);
   filterSec = prefs.getULong("filter", 0);
 }
 

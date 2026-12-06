@@ -36,6 +36,9 @@
 #include "version.h"
 #include "web.h"
 
+#include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
+
 #ifndef USE_MATTER
 #define USE_MATTER 1
 #endif
@@ -479,6 +482,14 @@ static void pollButton(uint32_t now) {
   }
 }
 
+template <typename F>
+static void timed(const char* name, F f) {
+  const uint32_t t0 = millis();
+  f();
+  const uint32_t dt = millis() - t0;
+  if (dt > 500) Serial.printf("[slow] %s took %lu ms\r\n", name, (unsigned long)dt);
+}
+
 // ---------------------------------------------------------------------------
 // Serial console
 // ---------------------------------------------------------------------------
@@ -490,6 +501,11 @@ static void printStatus(uint32_t now) {
                 c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()),
                 (unsigned long)(ctlPtr->lockoutRemainingMs(now) / 1000), ctlPtr->sensorFault(), applied.y,
                 applied.g, applied.w, net::ip().c_str());
+  Serial.printf("[heap] internal free=%u min=%u largest=%u  psram free=%u\r\n",
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
 // Temperatures default to Fahrenheit; add a trailing "c" for Celsius.
@@ -626,7 +642,14 @@ void setup() {
 
   printStatus(millis());
   Serial.println("Type 'help' for commands.");
-  enableLoopWDT();  // reset (relays drop) if loop() hangs for ~5 s
+  // Reset (relays drop) if loop() hangs. 15 s instead of the default 5 s:
+  // a slow web browser or Wi-Fi hiccup can hold one request a few seconds,
+  // which is not a hang and should not reboot the thermostat.
+  {
+    esp_task_wdt_config_t wdt = {.timeout_ms = 15000, .idle_core_mask = 1 << 0, .trigger_panic = true};
+    esp_task_wdt_reconfigure(&wdt);
+  }
+  enableLoopWDT();
 }
 
 void loop() {
@@ -680,13 +703,15 @@ void loop() {
                     ctlPtr->coolSetpoint(), applied.y, applied.g, applied.w};
     stats::loop(now, applied.y, applied.g, applied.w, s, net::timeValid());
   }
-  net::loop(now);
-  web::loop();
-  mqtt::loop(now);
-  improv::loop(now);
-  updater::loop(now, config.updateCheck, net::connected());
+  // Each step is timed; anything that holds the loop for more than half a
+  // second is logged so a slow step shows up in the serial log by name.
+  timed("net", [&] { net::loop(now); });
+  timed("web", [] { web::loop(); });
+  timed("mqtt", [&] { mqtt::loop(now); });
+  timed("improv", [&] { improv::loop(now); });
+  timed("update", [&] { updater::loop(now, config.updateCheck, net::connected()); });
   backlight::loop(now, config, net::timeValid());
-  gui::loop(now);
+  timed("gui", [&] { gui::loop(now); });
   pollSerial(now);
   pollButton(now);
   updateLed(now);

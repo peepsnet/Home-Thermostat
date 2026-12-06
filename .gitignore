@@ -1,3 +1,4 @@
 .pio/
 .vscode/
 /dist/
+/src/web_ui_gz.h

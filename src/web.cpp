@@ -10,7 +10,7 @@
 #include "settings.h"
 #include "stats.h"
 #include "updater.h"
-#include "web_ui.h"
+#include "web_ui_gz.h"  // generated from web_ui.h by scripts/gzip_web.py
 
 using thermo::Mode;
 
@@ -66,7 +66,8 @@ bool parseBody(JsonDocument& doc) {
 void handleRoot() {
   if (!authorized()) return;
   server.sendHeader("Cache-Control", "no-cache");
-  server.send_P(200, "text/html", WEB_UI_HTML);
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, "text/html", (const char*)WEB_UI_GZ, WEB_UI_GZ_LEN);
 }
 
 void handleState() {

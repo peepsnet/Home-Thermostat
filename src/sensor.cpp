@@ -20,7 +20,9 @@ bool TempSensor::discover() {
     dt_.setResolution(addr_, RESOLUTION_BITS);
     log_i("DS18B20 found (%u on bus), using first", count_);
   } else {
-    log_w("No DS18B20 found on GPIO %u", PIN_ONEWIRE);
+    static bool warned = false;  // rediscovery runs every few seconds: say it once
+    if (!warned) log_w("No DS18B20 found on GPIO %u (will keep looking)", PIN_ONEWIRE);
+    warned = true;
   }
   pending_ = false;
   return present_;

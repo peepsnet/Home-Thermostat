@@ -1,11 +1,10 @@
 name: build
 
-# Every push to main and every pull request: control-logic unit tests and both firmware variants.
+# Manual compile check: Actions > build > Run workflow, then pick the branch.
+# (Releases build and test on their own in release.yml.)
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
