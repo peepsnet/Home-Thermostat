@@ -23,6 +23,7 @@ void setExternallyManaged(bool on);
 
 bool connected();
 bool apActive();
+int apClients();  // stations joined to the setup hotspot
 bool apExpiredNow();     // the hotspot timed out (restartAp() or a reboot brings it back)
 bool wifiSwitchedOff();  // Wi-Fi is off in Settings > Security
 void restartAp();

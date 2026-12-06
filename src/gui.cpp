@@ -828,7 +828,7 @@ void refreshSettings() {
   };
   lv_obj_t* s = lv_screen_active();
   if (s == scrSettings) {
-    setText(lMenuIp, net::connected() ? "http://" + net::ip() : net::apActive() ? "Hotspot " + net::apSsid() + ", http://192.168.4.1" : String("(Wi-Fi not connected)"));
+    setText(lMenuIp, net::connected() ? "http://" + net::ip() : net::apActive() ? "Hotspot " + net::apSsid() + ", http://192.168.4.1\nClients connected: " + String(net::apClients()) : String("(Wi-Fi not connected)"));
   } else if (s == scrSched) {
     setSw(swSched, cfg.scheduleEnabled);
     const uint32_t h = (uint32_t)schedule::hold();
