@@ -101,9 +101,9 @@ progress{width:100%}
   <div class="list" id="wlist"></div>
  </div>
  <div class="card"><h2>Add or change a network</h2>
-  <div class="f"><div><label>Network name (SSID)</label><input id="wssid" list="scanlist" autocomplete="off">
+  <div class="f"><div><label>Network name (SSID)</label><input id="wssid" list="scanlist" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
    <datalist id="scanlist"></datalist></div>
-   <div><label>Password</label><input id="wpass" type="password" placeholder="leave empty to keep / open network"></div></div>
+   <div><label>Password</label><input id="wpass" type="password" placeholder="leave empty to keep / open network" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
   <div class="row" style="margin-top:12px"><button class="btn" id="wsave">Save network</button>
    <button class="btn sec" id="wscan">Scan</button><span class="muted" id="wscanst"></span></div>
  </div>
@@ -133,6 +133,7 @@ progress{width:100%}
    <p class="hint">If the wrong type is set, the relays are on when they should be off. Changing it restarts the thermostat.</p></div></div>
  </div>
  <div class="card" data-g="comfort"><h2>Comfort</h2><div class="f">
+  <div><label>Touchscreen rotation</label><select name="rotation"><option value="0">0° (normal)</option><option value="1">90° clockwise</option><option value="2">180° (upside down)</option><option value="3">270° clockwise</option></select></div>
   <div><label>Display units</label><select name="unitsF"><option value="1">°F</option><option value="0">°C</option></select></div>
   <div><label>Minimum gap heat → cool (<span class="u"></span>)</label><input name="deadband" type="number" step="0.5">
    <p class="hint">5 to 10 °F. Auto mode heats below the heat setpoint and cools above the cool setpoint.</p></div>
@@ -175,30 +176,30 @@ progress{width:100%}
    <option value="MST7MDT,M3.2.0,M11.1.0">Mountain</option><option value="MST7">Arizona</option>
    <option value="PST8PDT,M3.2.0,M11.1.0">Pacific</option><option value="AKST9AKDT,M3.2.0,M11.1.0">Alaska</option>
    <option value="HST10">Hawaii</option><option value="custom">Custom (POSIX TZ)…</option></select>
-  <input name="timezone" style="margin-top:6px" hidden>
+  <input name="timezone" style="margin-top:6px" hidden autocapitalize="off" autocorrect="off" spellcheck="false">
   <div class="f" style="margin-top:10px">
-   <div><label>Time server 1</label><input name="ntp0" placeholder="pool.ntp.org"></div>
-   <div><label>Time server 2</label><input name="ntp1" placeholder="time.nist.gov"></div>
-   <div><label>Time server 3</label><input name="ntp2" placeholder="optional"></div></div>
+   <div><label>Time server 1</label><input name="ntp0" placeholder="pool.ntp.org" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+   <div><label>Time server 2</label><input name="ntp1" placeholder="time.nist.gov" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+   <div><label>Time server 3</label><input name="ntp2" placeholder="optional" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
   <p class="hint">The clock is set over the internet from these time servers (NTP) once Wi-Fi connects, tried in order. Your router or a local server works too. <span id="clockNow"></span></p>
  </div>
  <div class="card" data-g="net"><h2>Device</h2><div class="f">
-  <div><label>Device name (hostname)</label><input name="hostname"></div>
-  <div><label>Setup hotspot password</label><input name="apPassword" type="password" placeholder="unchanged" autocomplete="new-password"></div>
+  <div><label>Device name (hostname)</label><input name="hostname" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div><label>Setup hotspot password</label><input name="apPassword" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div><label><input type="checkbox" name="updateCheck">Check GitHub for updates once a day</label></div>
  </div><p class="hint">Saved Wi-Fi networks are on the Wi-Fi tab.</p></div>
  <div class="card" data-g="integ"><h2>Home Assistant (MQTT)</h2>
   <p class="hint">Optional. Matter already works with Home Assistant's Matter integration; MQTT adds the fan setting and works without a Matter server.</p>
   <label><input type="checkbox" name="mqttEnabled">Enable MQTT</label>
-  <div class="f"><div><label>Broker host</label><input name="mqttHost" placeholder="homeassistant.local"></div>
+  <div class="f"><div><label>Broker host</label><input name="mqttHost" placeholder="homeassistant.local" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div><label>Port</label><input name="mqttPort" type="number"></div>
-  <div><label>User</label><input name="mqttUser" autocomplete="off"></div>
-  <div><label>Password</label><input name="mqttPass" type="password" placeholder="unchanged" autocomplete="new-password"></div>
-  <div><label>Base topic</label><input name="mqttBaseTopic"></div>
-  <div><label>Discovery prefix</label><input name="mqttDiscoveryPrefix"></div></div>
+  <div><label>User</label><input name="mqttUser" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div><label>Password</label><input name="mqttPass" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div><label>Base topic</label><input name="mqttBaseTopic" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div><label>Discovery prefix</label><input name="mqttDiscoveryPrefix" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
  </div>
  <div class="card" data-g="security"><h2>Web page password</h2><div class="f">
-  <div><label>Password (user "admin")</label><input name="adminPassword" type="password" placeholder="unchanged" autocomplete="new-password">
+  <div><label>Password (user "admin")</label><input name="adminPassword" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false">
    <p class="hint" id="pwHint"></p></div>
  </div></div>
  <div class="row"><button class="btn" type="submit">Save settings</button><span class="muted">Saves every section.</span></div>
@@ -373,7 +374,7 @@ const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2
 const mh=s=>{const[a,b]=s.split(':').map(Number);return a*60+b};
 async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'),uF=CFG.unitsF;
  $$('.u').forEach(e=>e.textContent=uF?'°F':'°C');const d=c=>+(uF?c*1.8:c).toFixed(1);
- f.heatEnabled.checked=CFG.heatEnabled;f.fanWithHeat.checked=CFG.fanWithHeat;f.relayActiveLow.value=CFG.relayActiveLow?'1':'0';f.board.value=String(CFG.board||0);f.unitsF.value=uF?'1':'0';
+ f.heatEnabled.checked=CFG.heatEnabled;f.fanWithHeat.checked=CFG.fanWithHeat;f.relayActiveLow.value=CFG.relayActiveLow?'1':'0';f.board.value=String(CFG.board||0);f.unitsF.value=uF?'1':'0';f.rotation.value=String(CFG.rotation||0);
  f.deadband.value=d(CFG.deadbandC);f.hysteresis.value=d(CFG.hysteresisC);f.offset.value=d(CFG.sensorOffsetC);
  f.minOffMin.value=CFG.minOffS/60;f.minOnMin.value=CFG.minOnS/60;f.fanOverrunS.value=CFG.fanOverrunS;
  f.dayBrightness.value=CFG.dayBrightness;f.nightBrightness.value=CFG.nightBrightness;
@@ -402,7 +403,7 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
 }catch(e){toast(e.message)}}
 $('#sf').tzSel.onchange=e=>{const f=$('#sf');f.timezone.hidden=e.target.value!=='custom';if(e.target.value!=='custom')f.timezone.value=e.target.value};
 $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.value==='1',c=v=>+(uF?v/1.8:v).toFixed(3);
- const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,relayActiveLow:f.relayActiveLow.value==='1',board:+f.board.value,unitsF:uF,
+ const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,relayActiveLow:f.relayActiveLow.value==='1',board:+f.board.value,unitsF:uF,rotation:+f.rotation.value,
   deadbandC:c(+f.deadband.value),hysteresisC:c(+f.hysteresis.value),sensorOffsetC:c(+f.offset.value),
   minOffS:Math.round(+f.minOffMin.value*60),minOnS:Math.round(+f.minOnMin.value*60),fanOverrunS:+f.fanOverrunS.value,
   dayBrightness:+f.dayBrightness.value,nightBrightness:+f.nightBrightness.value,dayStartMin:mh(f.dayStart.value),nightStartMin:mh(f.nightStart.value),

@@ -36,6 +36,8 @@ namespace {
 LGFX tft;
 lv_display_t* disp = nullptr;
 uint8_t* drawBuf = nullptr;
+int scrW = DISP_W, scrH = DISP_H;  // logical screen size, swapped when rotated 90/270
+uint8_t appliedRot = 0;        // rotation the screen is showing now (0-3)
 constexpr int BUF_LINES = 20;  // internal DMA RAM is shared with Wi-Fi, TLS and Matter
 
 // Colours
@@ -109,8 +111,16 @@ bool touchRead(int32_t& x, int32_t& y) {
   if (TOUCH_SWAP_XY) std::swap(rx, ry);
   if (TOUCH_FLIP_X) rx = DISP_W - 1 - rx;
   if (TOUCH_FLIP_Y) ry = DISP_H - 1 - ry;
-  x = constrain(rx, 0, DISP_W - 1);
-  y = constrain(ry, 0, DISP_H - 1);
+  rx = constrain(rx, 0, DISP_W - 1);
+  ry = constrain(ry, 0, DISP_H - 1);
+  // rx, ry are now in the panel's own portrait frame; turn them into the
+  // frame of the rotation the user picked (quarter turns clockwise).
+  switch (appliedRot) {
+    case 1: x = DISP_H - 1 - ry; y = rx; break;
+    case 2: x = DISP_W - 1 - rx; y = DISP_H - 1 - ry; break;
+    case 3: x = ry; y = DISP_W - 1 - rx; break;
+    default: x = rx; y = ry; break;
+  }
   return true;
 }
 
@@ -200,7 +210,7 @@ void header(lv_obj_t* scr, const char* title) {
 lv_obj_t* column(lv_obj_t* scr) {
   lv_obj_t* c = lv_obj_create(scr);
   lv_obj_set_pos(c, 0, 44);
-  lv_obj_set_size(c, DISP_W, DISP_H - 44);
+  lv_obj_set_size(c, scrW, scrH - 44);
   lv_obj_set_style_bg_opa(c, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(c, 0, 0);
   lv_obj_set_style_pad_all(c, 6, 0);
@@ -302,8 +312,26 @@ void awayCb(lv_event_t*) { schedule::setAway(!schedule::away()); }
 void openSettingsCb(lv_event_t*);
 void openSystemCb(lv_event_t*);
 
-lv_obj_t* setpointCard(lv_obj_t* scr, int x, const char* title, uint32_t color, intptr_t base, lv_obj_t** val) {
-  lv_obj_t* c = card(scr, x, 136, 114, 92);
+bool landscape() { return appliedRot & 1; }
+
+lv_obj_t* setpointCard(lv_obj_t* scr, int x, int y, int w, int h, const char* title, uint32_t color, intptr_t base,
+                       lv_obj_t** val) {
+  lv_obj_t* c = card(scr, x, y, w, h);
+  if (landscape()) {
+    lv_obj_t* t = label(c, title, &lv_font_montserrat_14, color);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 0);
+    *val = label(c, "--", &lv_font_montserrat_24);
+    lv_obj_align(*val, LV_ALIGN_CENTER, 0, 10);
+    lv_obj_t* minus = button(c, LV_SYMBOL_MINUS, setpointCb, (void*)base);
+    lv_obj_set_size(minus, 40, 36);
+    lv_obj_align(minus, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_t* plus = button(c, LV_SYMBOL_PLUS, setpointCb, (void*)(base + 1));
+    lv_obj_set_size(plus, 40, 36);
+    lv_obj_align(plus, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    lv_obj_set_style_bg_color(minus, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_color(plus, lv_color_hex(color), 0);
+    return c;
+  }
   lv_obj_t* t = label(c, title, &lv_font_montserrat_14, color);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 0);
   *val = label(c, "--", &lv_font_montserrat_24);
@@ -342,23 +370,35 @@ void buildHome() {
   lHa = label(icons, LV_SYMBOL_HOME, &lv_font_montserrat_14, C_DIM);  // Home Assistant (MQTT)
 
   lTemp = label(scrHome, "--", &lv_font_montserrat_48);
-  lv_obj_align(lTemp, LV_ALIGN_TOP_MID, -8, 26);
+  if (landscape()) lv_obj_align(lTemp, LV_ALIGN_TOP_LEFT, 20, 30);
+  else lv_obj_align(lTemp, LV_ALIGN_TOP_MID, -8, 26);
   lUnit = label(scrHome, "°F", &lv_font_montserrat_18, C_DIM);
   lv_obj_align_to(lUnit, lTemp, LV_ALIGN_OUT_RIGHT_TOP, 2, 4);
   lHum = label(scrHome, "", &lv_font_montserrat_14, C_DIM);
-  lv_obj_align(lHum, LV_ALIGN_TOP_MID, 0, 82);
+  if (landscape()) lv_obj_align(lHum, LV_ALIGN_TOP_LEFT, 22, 88);
+  else lv_obj_align(lHum, LV_ALIGN_TOP_MID, 0, 82);
   lAction = label(scrHome, "", &lv_font_montserrat_16);
-  lv_obj_set_width(lAction, DISP_W - 8);
   lv_obj_set_style_text_align(lAction, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(lAction, LV_LABEL_LONG_SCROLL_CIRCULAR);
-  lv_obj_align(lAction, LV_ALIGN_TOP_MID, 0, 106);
+  if (landscape()) {
+    lv_obj_set_width(lAction, 168);
+    lv_obj_set_pos(lAction, 4, 110);
+  } else {
+    lv_obj_set_width(lAction, scrW - 8);
+    lv_obj_align(lAction, LV_ALIGN_TOP_MID, 0, 106);
+  }
 
-  cardHeat = setpointCard(scrHome, 4, "HEAT TO", C_HEAT, 0, &lHeatVal);
-  cardCool = setpointCard(scrHome, 122, "COOL TO", C_COOL, 2, &lCoolVal);
+  if (landscape()) {
+    cardHeat = setpointCard(scrHome, 176, 28, 140, 80, "HEAT TO", C_HEAT, 0, &lHeatVal);
+    cardCool = setpointCard(scrHome, 176, 112, 140, 80, "COOL TO", C_COOL, 2, &lCoolVal);
+  } else {
+    cardHeat = setpointCard(scrHome, 4, 136, 114, 92, "HEAT TO", C_HEAT, 0, &lHeatVal);
+    cardCool = setpointCard(scrHome, 122, 136, 114, 92, "COOL TO", C_COOL, 2, &lCoolVal);
+  }
 
   modeBm = lv_buttonmatrix_create(scrHome);
-  lv_obj_set_pos(modeBm, 4, 234);
-  lv_obj_set_size(modeBm, DISP_W - 8, 40);
+  lv_obj_set_pos(modeBm, 4, landscape() ? 198 : 234);
+  lv_obj_set_size(modeBm, landscape() ? 256 : scrW - 8, 40);
   lv_obj_set_style_pad_all(modeBm, 2, 0);
   lv_obj_set_style_pad_column(modeBm, 3, 0);
   lv_obj_set_style_bg_color(modeBm, lv_color_hex(C_CARD), 0);
@@ -372,15 +412,16 @@ void buildHome() {
 
   btnFan = button(scrHome, "Fan: Auto", fanCb);
   lv_obj_set_size(btnFan, 92, 38);
-  lv_obj_set_pos(btnFan, 4, 278);
+  lv_obj_set_pos(btnFan, 4, landscape() ? 150 : 278);
   lFan = lv_obj_get_child(btnFan, 0);
   btnAway = button(scrHome, "Away", awayCb);
   lv_obj_set_size(btnAway, 80, 38);
-  lv_obj_set_pos(btnAway, 100, 278);
+  lv_obj_set_pos(btnAway, 100, landscape() ? 150 : 278);
   lAway = lv_obj_get_child(btnAway, 0);
   lv_obj_t* gear = button(scrHome, LV_SYMBOL_SETTINGS, openSettingsCb);
   lv_obj_set_size(gear, 52, 38);
-  lv_obj_set_pos(gear, 184, 278);
+  if (landscape()) lv_obj_set_pos(gear, 264, 198);
+  else lv_obj_set_pos(gear, 184, 278);
 }
 
 static String actionTextBase(uint32_t& color);
@@ -529,6 +570,7 @@ void refreshHome() {
 }
 
 // --- Settings -----------------------------------------------------------------
+lv_obj_t *lRotBtn;
 lv_obj_t *swSched, *holdBm, *swUnits, *slDay, *slNight, *lDayVal, *lNightVal, *lInfo, *lMatterBtn;
 lv_obj_t *lMenuIp, *lSchedLine, *lUpdStatus, *btnUpdCheck, *btnUpdInstall;
 
@@ -568,7 +610,7 @@ void rebootCb(lv_event_t*) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
-  lv_obj_set_width(mb, DISP_W - 20);
+  lv_obj_set_width(mb, scrW - 20);
 }
 
 lv_obj_t* brightRow(lv_obj_t* col, const char* text, lv_obj_t** slider, lv_obj_t** val) {
@@ -653,6 +695,15 @@ void buildDisplay() {
   swUnits = lv_switch_create(r);
   lv_obj_align(swUnits, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(swUnits, unitsCb, LV_EVENT_VALUE_CHANGED, nullptr);
+  r = row(col, "Rotate screen");
+  lv_obj_t* rb = button(r, "", [](lv_event_t*) {
+    app::cfg().rotation = (app::cfg().rotation + 1) & 3;
+    app::configChanged();  // gui::loop() turns the screen
+  });
+  lv_obj_set_size(rb, 84, 32);
+  lv_obj_align(rb, LV_ALIGN_RIGHT_MID, 6, 0);
+  lRotBtn = lv_obj_get_child(rb, 0);
+  lv_label_set_text(lRotBtn, (String(appliedRot * 90) + LV_SYMBOL_REFRESH).c_str());
   brightRow(col, "Day brightness", &slDay, &lDayVal);
   brightRow(col, "Night brightness", &slNight, &lNightVal);
   lv_obj_t* h = label(col, "Day and night start times are set on the web page.", &lv_font_montserrat_12, C_DIM);
@@ -679,7 +730,7 @@ void updInstallCb(lv_event_t*) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
-  lv_obj_set_width(mb, DISP_W - 20);
+  lv_obj_set_width(mb, scrW - 20);
 }
 
 void buildSystem() {
@@ -809,7 +860,7 @@ void deleteNetCb(lv_event_t* e) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
-  lv_obj_set_width(mb, DISP_W - 20);
+  lv_obj_set_width(mb, scrW - 20);
 }
 
 void startScanCb(lv_event_t*) {
@@ -839,7 +890,7 @@ void buildWifi() {
   header(scrWifi, "Wi-Fi");
   wifiList = lv_list_create(scrWifi);
   lv_obj_set_pos(wifiList, 4, 46);
-  lv_obj_set_size(wifiList, DISP_W - 8, DISP_H - 50);
+  lv_obj_set_size(wifiList, scrW - 8, scrH - 50);
 }
 
 void pickNetCb(lv_event_t* e) {
@@ -857,7 +908,7 @@ void buildScan() {
   lv_obj_set_pos(scanStatus, 8, 46);
   scanList = lv_list_create(scrScan);
   lv_obj_set_pos(scanList, 4, 64);
-  lv_obj_set_size(scanList, DISP_W - 8, DISP_H - 68);
+  lv_obj_set_size(scanList, scrW - 8, scrH - 68);
 }
 
 void pollScan() {
@@ -910,9 +961,9 @@ void buildPass() {
   lv_textarea_set_password_mode(passTa, false);  // it's your own wall; easier to type correctly
   lv_textarea_set_max_length(passTa, 63);
   lv_obj_set_pos(passTa, 4, 66);
-  lv_obj_set_size(passTa, DISP_W - 8, 40);
+  lv_obj_set_size(passTa, scrW - 8, 40);
   lv_obj_t* kb = lv_keyboard_create(scrPass);
-  lv_obj_set_size(kb, DISP_W, DISP_H - 112);
+  lv_obj_set_size(kb, scrW, scrH - 112);
   lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_keyboard_set_textarea(kb, passTa);
   lv_obj_add_event_cb(kb, passReadyCb, LV_EVENT_READY, nullptr);
@@ -932,12 +983,18 @@ void buildMatter() {
   lv_qrcode_set_light_color(qr, lv_color_white());
   lv_obj_set_style_border_color(qr, lv_color_white(), 0);
   lv_obj_set_style_border_width(qr, 6, 0);
-  lv_obj_align(qr, LV_ALIGN_TOP_MID, 0, 52);
+  if (landscape()) lv_obj_align(qr, LV_ALIGN_TOP_LEFT, 12, 56);
+  else lv_obj_align(qr, LV_ALIGN_TOP_MID, 0, 52);
   lMatter = label(scrMatter, "", &lv_font_montserrat_14);
-  lv_obj_set_width(lMatter, DISP_W - 16);
   lv_label_set_long_mode(lMatter, LV_LABEL_LONG_WRAP);
-  lv_obj_set_style_text_align(lMatter, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(lMatter, LV_ALIGN_TOP_MID, 0, 222);
+  if (landscape()) {
+    lv_obj_set_width(lMatter, scrW - 190);
+    lv_obj_set_pos(lMatter, 180, 70);
+  } else {
+    lv_obj_set_width(lMatter, scrW - 16);
+    lv_obj_set_style_text_align(lMatter, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(lMatter, LV_ALIGN_TOP_MID, 0, 222);
+  }
 }
 
 void refreshMatter() {
@@ -960,6 +1017,51 @@ void refreshMatter() {
     lv_qrcode_update(qr, payload.c_str(), payload.length());
   }
   setText(lMatter, "Scan in Apple Home, Google Home or Home Assistant.\nCode: " + app::matterPairingCode());
+}
+
+// --- Rotation -----------------------------------------------------------------
+void buildAll() {
+  buildHome();
+  buildSettings();
+  buildSched();
+  buildDisplay();
+  buildSystem();
+  buildWifi();
+  buildScan();
+  buildPass();
+  if (app::matterEnabled()) buildMatter();
+}
+
+// Turn the screen to cfg.rotation (set from the web page or the Display
+// screen): every screen is rebuilt for the new shape, then we land back on the
+// Display screen so the change can be undone with one more tap.
+void applyRotation() {
+  const uint8_t r = app::cfg().rotation & 3;
+  if (r == appliedRot) return;
+  commitSetpoints();
+  lv_obj_clean(lv_layer_top());  // close any open dialog
+  lv_indev_reset(nullptr, nullptr);  // forget whatever the finger was on
+  lv_obj_t* tmp = newScreen();
+  lv_screen_load(tmp);
+  lv_obj_t** all[] = {&scrHome, &scrSettings, &scrSched, &scrDisplay, &scrSystem, &scrWifi, &scrMatter, &scrScan, &scrPass};
+  for (lv_obj_t** o : all) {
+    if (*o) lv_obj_delete(*o);
+    *o = nullptr;
+  }
+  appliedRot = r;
+  scrW = (r & 1) ? DISP_H : DISP_W;
+  scrH = (r & 1) ? DISP_W : DISP_H;
+  tft.setRotation((DISP_ROTATION + r) & 3);
+  tft.fillScreen(TFT_BLACK);
+  lv_display_set_resolution(disp, scrW, scrH);
+  buildAll();
+  lv_screen_load(scrDisplay);
+  refreshHome();
+  refreshSettings();
+  lv_obj_delete(tmp);
+  lv_obj_invalidate(scrDisplay);
+  lastTouch = millis();
+  Serial.printf("[gui] Rotated to %u degrees\r\n", r * 90);
 }
 
 // --- Navigation -----------------------------------------------------------------
@@ -1000,14 +1102,17 @@ void openMatterCb(lv_event_t*) {
 // ---------------------------------------------------------------------------
 void begin() {
   tft.init();
-  tft.setRotation(DISP_ROTATION);
+  appliedRot = app::cfg().rotation & 3;
+  scrW = (appliedRot & 1) ? DISP_H : DISP_W;
+  scrH = (appliedRot & 1) ? DISP_W : DISP_H;
+  tft.setRotation((DISP_ROTATION + appliedRot) & 3);
   tft.fillScreen(TFT_BLACK);
   touchBegin();
 
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return (uint32_t)millis(); });
-  disp = lv_display_create(DISP_W, DISP_H);
-  const size_t bufBytes = DISP_W * BUF_LINES * sizeof(uint16_t);
+  disp = lv_display_create(scrW, scrH);
+  const size_t bufBytes = DISP_H * BUF_LINES * sizeof(uint16_t);
   drawBuf = (uint8_t*)heap_caps_malloc(bufBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   lv_display_set_buffers(disp, drawBuf, nullptr, bufBytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
   lv_display_set_flush_cb(disp, flushCb);
@@ -1019,15 +1124,7 @@ void begin() {
                                          &lv_font_montserrat_14);
   lv_display_set_theme(disp, th);
 
-  buildHome();
-  buildSettings();
-  buildSched();
-  buildDisplay();
-  buildSystem();
-  buildWifi();
-  buildScan();
-  buildPass();
-  if (app::matterEnabled()) buildMatter();
+  buildAll();
   refreshHome();
   show(scrHome);
   Serial.println("[gui] Touchscreen ready");
@@ -1049,6 +1146,7 @@ void loop(uint32_t now) {
     if (s != scrHome && s != scrPass && now - lastTouch > IDLE_HOME_MS) show(scrHome);
   }
   pollScan();
+  applyRotation();
   lv_timer_handler();
 }
 

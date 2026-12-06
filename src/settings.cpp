@@ -21,6 +21,7 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["minOnS"] = c.minOnS;
   o["fanOverrunS"] = c.fanOverrunS;
   o["unitsF"] = c.unitsF;
+  o["rotation"] = c.rotation;
   o["freezeProtect"] = c.freezeProtect;
   o["freezeC"] = c.freezeC;
   o["longRunAlertMin"] = c.longRunAlertMin;
@@ -169,6 +170,7 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.u("minOnS", n.minOnS, 60, 900);
   c.u("fanOverrunS", n.fanOverrunS, 0, 300);
   c.b("unitsF", n.unitsF);
+  c.u("rotation", n.rotation, 0, 3);
   c.b("freezeProtect", n.freezeProtect);
   c.f("freezeC", n.freezeC, 4.0f, 10.0f);  // 39-50 F
   c.u("longRunAlertMin", n.longRunAlertMin, 0, 600);
