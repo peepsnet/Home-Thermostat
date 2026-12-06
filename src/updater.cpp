@@ -73,11 +73,14 @@ bool fetchLatest() {
   filter["tag_name"] = true;
   filter["assets"][0]["name"] = true;
   filter["assets"][0]["browser_download_url"] = true;
-  JsonDocument doc;
-  const DeserializationError err = deserializeJson(doc, h.getStream(), DeserializationOption::Filter(filter));
+  // Read the whole reply first (it lands in PSRAM): parsing straight off the
+  // TLS stream gave up whenever GitHub paused mid-reply.
+  const String body = h.getString();
   h.end();
+  JsonDocument doc;
+  const DeserializationError err = deserializeJson(doc, body, DeserializationOption::Filter(filter));
   if (err) {
-    setStatus(String("Bad reply from GitHub (") + err.c_str() + ")");
+    setStatus(String("Bad reply from GitHub (") + err.c_str() + ", " + body.length() + " bytes)");
     return false;
   }
   String tag = doc["tag_name"] | "";
