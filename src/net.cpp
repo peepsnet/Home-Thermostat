@@ -82,6 +82,15 @@ void onConnected() {
 
 }  // namespace
 
+void prepare() {
+  // Bring the Arduino Wi-Fi driver (and its default netifs) up in plain STA
+  // mode, without starting any hotspot. Arduino creates the default Wi-Fi
+  // netifs the first time Wi-Fi is used; if Matter has created them first,
+  // the later soft-AP start asserts on a duplicate "WIFI_AP_DEF" key.
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+}
+
 void begin(const AppConfig& cfg) {
   uint8_t mac[6];
   WiFi.macAddress(mac);
