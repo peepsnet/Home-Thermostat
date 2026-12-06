@@ -116,7 +116,10 @@ static uint32_t remainingMs(uint32_t now) {
 static void end(const char* why) {
   if (!active) return;
   active = false;
+  const bool faked = !isnan(tempC);
   tempC = NAN;
+  // Don't keep showing the fake value: wait for the real sensor.
+  if (faked && ctlPtr) ctlPtr->clearReading();
   Serial.printf("[test] Test mode OFF (%s); back to the real sensor\r\n", why);
 }
 }  // namespace testmode
@@ -245,6 +248,10 @@ static MatterThermostat::ThermostatMode_t toMatter(Mode m) {
 // The heat sequence is fixed when Matter starts, so changing "heat installed"
 // takes effect in Matter after a restart (the web UI says so).
 static bool matterHeat = false;
+// Matter's thermostat starts with its own defaults (24 C / 16 C, off) and
+// writes them back a moment after Matter.begin(). Until this time the local
+// (saved) settings are pushed to Matter and nothing is read back from it.
+static uint32_t matterSyncUntil = 0;
 
 static void matterPushSettings() {
   if (!matterStat.setMode(toMatter(ctlPtr->mode()))) {
@@ -275,8 +282,10 @@ static void matterSetup() {
   chip::DeviceLayer::PlatformMgr().LockChipStack();
   chip::DeviceLayer::ConnectivityMgr().SetWiFiAPMode(chip::DeviceLayer::ConnectivityManager::kWiFiAPMode_ApplicationControlled);
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  Serial.println("[wifi] Matter told the setup hotspot is ours");
 #endif
   matterPushSettings();  // local settings (from flash) are the truth at boot
+  matterSyncUntil = millis() + 10000;
 
   if (!Matter.isDeviceCommissioned()) {
     Serial.println("[matter] Not commissioned. Add it in Apple Home / Google Home / Home Assistant:");
@@ -295,6 +304,11 @@ static void matterPoll(uint32_t now) {
   // connection; don't let the Wi-Fi manager fight it with a hotspot.
   net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
   if (!Matter.isDeviceCommissioned()) matterBleAdvertising(!net::connected());
+
+  if ((int32_t)(now - matterSyncUntil) < 0) {
+    matterPushSettings();  // only writes what differs, so cheap
+    return;
+  }
 
   bool changed = false;
   const Mode m = fromMatter(matterStat.getMode());
@@ -696,6 +710,7 @@ static void handleCommand(String line, uint32_t now) {
         return;
       }
       if (rest == "off" || rest == "sensor") {
+        if (!isnan(testmode::tempC)) ctlPtr->clearReading();
         testmode::tempC = NAN;
         Serial.println("[test] Room temperature from the real sensor again");
         return;
@@ -840,7 +855,7 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
 
-  if (testmode::active && testmode::remainingMs(now) == 0) testmode::end("30-minute limit reached");
+  if (testmode::active && testmode::remainingMs(now) == 0) testmode::end("time is up");
 
   // Room temperature from the chosen sensor (DS18B20 or SHT31).
   float c;

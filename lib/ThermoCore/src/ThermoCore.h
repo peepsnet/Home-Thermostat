@@ -94,6 +94,8 @@ class Controller {
   // Feed a fresh temperature reading (degrees C). Out-of-range values are
   // treated as a sensor fault.
   void updateTemperature(float c, uint32_t nowMs);
+  // Forget the last reading (shows "--" and faults until a new one arrives).
+  void clearReading() { haveReading_ = false; }
 
   // Run the control step. Call often (e.g. every loop or once per second).
   Outputs tick(uint32_t nowMs);
