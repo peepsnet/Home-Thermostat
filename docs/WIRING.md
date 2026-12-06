@@ -159,6 +159,7 @@ Notes:
   differ from the plain DevKitC build.
 - There is no free ADC pin left for the ambient light sensor, so brightness
   follows the day/night schedule.
-- Relays default to active-low modules (`RELAY_ACTIVE_LOW=1`). The carrier
-  PCB in `hardware/` uses active-high drivers; build it with
-  `-DRELAY_ACTIVE_LOW=0`.
+- Set **Settings > Equipment > Relay type** on the web page before wiring
+  the HVAC: "Relay module" for the usual active-low 5 V modules (default),
+  "Transistor driver / carrier PCB" for the board in `hardware/`. Until
+  it is set the relays stay off at boot either way.

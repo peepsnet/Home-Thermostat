@@ -52,7 +52,7 @@ When the touchscreen board arrives, wire each signal to whichever GPIO it
 exposes and set the matching `-D PIN_RELAY_*`, `PIN_ONEWIRE`, `PIN_I2C_*` flags.
 
 **Firmware setting:** the relay drivers are active-high (a 10 k pull-down holds
-them off while the GPIO floats at reset). Build with `-DRELAY_ACTIVE_LOW=0`.
+them off while the GPIO floats at reset). Set **Settings > Equipment > Relay type** to "Transistor driver / carrier PCB" on the web page (or build with `-DRELAY_ACTIVE_LOW=0` to make it the default).
 
 ## Notes and limits
 
