@@ -56,6 +56,22 @@ static void tlsFree(void* p) { heap_caps_free(p); }  // works for either heap
 
 #if USE_MATTER
 #include <Matter.h>
+#include <platform/CHIPDeviceLayer.h>
+
+// Bluetooth and Wi-Fi share one radio. While Matter advertises over
+// Bluetooth for pairing, Wi-Fi gets only part of the airtime, so the web page
+// crawls. Once we are on our own Wi-Fi, Matter can still be paired over the
+// network (it is announced there too), so Bluetooth pairing turns off.
+// Pairing without Wi-Fi (setup hotspot) still uses Bluetooth.
+static void matterBleAdvertising(bool on) {
+  static int current = -1;
+  if (current == (int)on) return;
+  current = on;
+  chip::DeviceLayer::PlatformMgr().LockChipStack();
+  chip::DeviceLayer::ConnectivityMgr().SetBLEAdvertisingEnabled(on);
+  chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  Serial.printf("[matter] Bluetooth pairing %s\r\n", on ? "on" : "off (pair over Wi-Fi)");
+}
 static MatterThermostat matterStat;
 static MatterHumiditySensor matterHumidity;
 static bool matterHumidityOn = false;
@@ -239,6 +255,7 @@ static void matterPoll(uint32_t now) {
   // With no saved networks of our own, Matter's commissioned Wi-Fi is the
   // connection; don't let the Wi-Fi manager fight it with a hotspot.
   net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
+  if (!Matter.isDeviceCommissioned()) matterBleAdvertising(!net::connected());
 
   bool changed = false;
   const Mode m = fromMatter(matterStat.getMode());

@@ -61,6 +61,7 @@ bool fetchLatest() {
     setStatus("Could not reach GitHub");
     return false;
   }
+  h.useHTTP10(true);  // plain body, no chunked encoding, so the JSON parser can read the stream
   h.addHeader("Accept", "application/vnd.github+json");
   const int code = h.GET();
   if (code != 200) {
@@ -76,7 +77,7 @@ bool fetchLatest() {
   const DeserializationError err = deserializeJson(doc, h.getStream(), DeserializationOption::Filter(filter));
   h.end();
   if (err) {
-    setStatus("Bad reply from GitHub");
+    setStatus(String("Bad reply from GitHub (") + err.c_str() + ")");
     return false;
   }
   String tag = doc["tag_name"] | "";
