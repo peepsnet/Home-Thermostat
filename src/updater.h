@@ -19,6 +19,12 @@ void requestInstall();  // download + install the latest release (from the web U
 
 void stateJson(JsonObject out);
 
+// For the touchscreen.
+bool available();      // a newer release with an update file for us exists
+String latestVersion();
+String statusText();
+bool isBusy();         // checking or installing
+
 // Semantic version compare: <0 if a<b, 0 if equal, >0 if a>b.
 int compareVersions(const String& a, const String& b);
 

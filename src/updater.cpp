@@ -175,6 +175,8 @@ void worker(void* arg) {
   vTaskSuspend(nullptr);  // deleted from loop(): a task with a PSRAM stack can't delete itself
 }
 
+bool busyNow() { return busy || installing || want != Want::Nothing; }
+
 }  // namespace
 
 int compareVersions(const String& a, const String& b) {
@@ -240,6 +242,23 @@ void loop(uint32_t now, bool autoCheck, bool online) {
     setStatus("Could not start the update task");
   }
 }
+
+bool available() {
+  if (!mtx) return false;
+  Lock l;
+  return checked && compareVersions(latest, FW_VERSION) > 0 && !assetUrl.isEmpty();
+}
+String latestVersion() {
+  if (!mtx) return "";
+  Lock l;
+  return latest;
+}
+String statusText() {
+  if (!mtx) return status;
+  Lock l;
+  return status;
+}
+bool isBusy() { return busyNow(); }
 
 void stateJson(JsonObject o) {
   if (!mtx) mtx = xSemaphoreCreateMutex();

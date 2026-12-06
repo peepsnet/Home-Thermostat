@@ -11,6 +11,7 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["heatEnabled"] = c.heatEnabled;
   o["fanWithHeat"] = c.fanWithHeat;
   o["relayActiveLow"] = c.relayActiveLow;
+  o["board"] = c.board;
   o["hysteresisC"] = c.hysteresisC;
   o["deadbandC"] = c.deadbandC;
   o["sensorOffsetC"] = c.sensorOffsetC;
@@ -56,6 +57,8 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
     o["hasMqttPass"] = c.mqttPass.length() > 0;
   }
   o["timezone"] = c.timezone;
+  JsonArray ntp = o["ntp"].to<JsonArray>();
+  for (const String& s : c.ntp) ntp.add(s);
 
   o["dayBrightness"] = c.dayBrightness;
   o["nightBrightness"] = c.nightBrightness;
@@ -156,6 +159,7 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.b("heatEnabled", n.heatEnabled);
   c.b("fanWithHeat", n.fanWithHeat);
   c.b("relayActiveLow", n.relayActiveLow);
+  c.u("board", n.board, 0, 2);
   c.f("hysteresisC", n.hysteresisC, 0.25f, 1.5f);
   c.f("deadbandC", n.deadbandC, 2.5f, 5.6f);  // 4.5-10 F; Matter needs >= 2.5 C
   c.f("sensorOffsetC", n.sensorOffsetC, -5.0f, 5.0f);
@@ -201,6 +205,22 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.s("apPassword", n.apPassword, 8, 63);
   c.s("adminPassword", n.adminPassword, 0, 63);
   c.s("timezone", n.timezone, 3, 63);
+  if (in["ntp"].is<JsonArrayConst>()) {
+    String srv[3];
+    int k = 0;
+    for (JsonVariantConst v : in["ntp"].as<JsonArrayConst>()) {
+      if (k >= 3) break;
+      String h = v.as<String>();
+      h.trim();
+      if (h.length() > 63) {
+        c.fail("ntp", "server names are at most 63 characters");
+        break;
+      }
+      if (h.length()) srv[k++] = h;
+    }
+    if (k == 0) srv[0] = "pool.ntp.org";  // never leave the clock without a source
+    for (int i = 0; i < 3; i++) n.ntp[i] = srv[i];
+  }
 
   c.u("dayBrightness", n.dayBrightness, 1, 100);
   c.u("nightBrightness", n.nightBrightness, 1, 100);

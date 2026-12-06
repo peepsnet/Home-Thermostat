@@ -9,10 +9,6 @@
 #define FW_COMMIT "unknown"
 #endif
 
-#if USE_GUI
-#define FW_VARIANT "touch28"  // Matter + touchscreen
-#elif USE_MATTER
-#define FW_VARIANT "matter"
-#else
-#define FW_VARIANT "standalone"
-#endif
+// One firmware for every supported board (see board.h). Release files are
+// HomeThermostat-thermostat-v<ver>-*.bin.
+#define FW_VARIANT "thermostat"

@@ -70,6 +70,15 @@ progress{width:100%}
   <div class="muted" id="rh"></div>
   <div class="row" id="chips"></div>
  </div>
+ <div class="card"><h2>Setpoints</h2>
+  <div class="sp">
+   <div class="spc h" id="heatBox"><div class="muted">Heat to</div><div class="v" id="heatV">--</div>
+    <div class="pm"><button data-sp="heat" data-d="-1">−</button><button data-sp="heat" data-d="1">+</button></div></div>
+   <div class="spc c"><div class="muted">Cool to</div><div class="v" id="coolV">--</div>
+    <div class="pm"><button data-sp="cool" data-d="-1">−</button><button data-sp="cool" data-d="1">+</button></div></div>
+  </div>
+  <p class="hint" id="gapHint"></p>
+ </div>
  <div class="card"><h2>Mode</h2>
   <div class="seg" id="modes"><button data-m="off">Off</button><button data-m="cool">Cool</button>
   <button data-m="heat">Heat</button><button data-m="auto">Auto</button><button data-m="fan">Fan only</button></div>
@@ -81,15 +90,6 @@ progress{width:100%}
   <div class="row" style="margin-top:10px">
    <div class="seg" id="hold" style="flex:2"><button data-h="none">Follow schedule</button><button data-h="temporary">Hold until next</button><button data-h="permanent">Hold</button></div>
    <button class="btn sec" id="awayBtn">Away</button></div>
- </div>
- <div class="card"><h2>Setpoints</h2>
-  <div class="sp">
-   <div class="spc h" id="heatBox"><div class="muted">Heat to</div><div class="v" id="heatV">--</div>
-    <div class="pm"><button data-sp="heat" data-d="-1">−</button><button data-sp="heat" data-d="1">+</button></div></div>
-   <div class="spc c"><div class="muted">Cool to</div><div class="v" id="coolV">--</div>
-    <div class="pm"><button data-sp="cool" data-d="-1">−</button><button data-sp="cool" data-d="1">+</button></div></div>
-  </div>
-  <p class="hint" id="gapHint"></p>
  </div>
 </section>
 
@@ -117,40 +117,48 @@ progress{width:100%}
 </section>
 
 <section id="settings" hidden>
+ <div class="seg" id="sgNav" style="margin-bottom:12px">
+  <button type="button" data-g="equip" class="on">Equipment</button><button type="button" data-g="comfort">Comfort</button>
+  <button type="button" data-g="sched">Schedule</button><button type="button" data-g="alerts">Alerts</button>
+  <button type="button" data-g="display">Display</button><button type="button" data-g="net">Network &amp; time</button>
+  <button type="button" data-g="integ">Home Assistant</button><button type="button" data-g="security">Security</button></div>
  <form id="sf">
- <div class="card"><h2>Equipment</h2>
+ <div class="card" data-g="equip"><h2>Equipment</h2>
   <label><input type="checkbox" name="heatEnabled">Heat installed (W wire)</label>
   <label><input type="checkbox" name="fanWithHeat">Run the fan with heat (electric heat strips)</label>
+  <div class="f"><div><label>Board</label><select name="board"><option value="0">Detect automatically</option><option value="1">PanelLan 2.8" touchscreen</option><option value="2">ESP32-S3 DevKitC-1 (no screen)</option></select>
+   <p class="hint">Sets which pins drive the relays and sensors. Changing it restarts the thermostat.</p></div></div>
   <div class="f"><div><label>Relay type</label><select name="relayActiveLow"><option value="1">Relay module (on when LOW)</option><option value="0">Transistor driver / carrier PCB (on when HIGH)</option></select>
    <p class="hint">If the wrong type is set, the relays are on when they should be off. Changing it restarts the thermostat.</p></div></div>
  </div>
- <div class="card"><h2>Comfort</h2><div class="f">
+ <div class="card" data-g="comfort"><h2>Comfort</h2><div class="f">
   <div><label>Display units</label><select name="unitsF"><option value="1">°F</option><option value="0">°C</option></select></div>
   <div><label>Minimum gap heat → cool (<span class="u"></span>)</label><input name="deadband" type="number" step="0.5">
    <p class="hint">5 to 10 °F. Auto mode heats below the heat setpoint and cools above the cool setpoint.</p></div>
   <div><label>Swing each side of setpoint (<span class="u"></span>)</label><input name="hysteresis" type="number" step="0.1"></div>
   <div><label>Sensor calibration offset (<span class="u"></span>)</label><input name="offset" type="number" step="0.1"></div>
  </div></div>
- <div class="card"><h2>Equipment protection</h2><div class="f">
+ <div class="card" data-g="equip"><h2>Temperature sensor</h2><div class="f">
+  <div><label>Room temperature from</label><select name="tempSource"><option value="0">DS18B20 probe</option><option value="1">SHT31 (temperature + humidity)</option></select></div>
+ </div></div>
+ <div class="card" data-g="equip"><h2>Equipment protection</h2><div class="f">
   <div><label>Compressor minimum off (min)</label><input name="minOffMin" type="number" min="2" max="15" step="1"></div>
   <div><label>Compressor minimum run (min)</label><input name="minOnMin" type="number" min="1" max="15" step="1"></div>
   <div><label>Fan run-on after a cycle (s)</label><input name="fanOverrunS" type="number" min="0" max="300" step="10"></div>
  </div></div>
- <div class="card"><h2>Schedule</h2>
+ <div class="card" data-g="sched"><h2>Schedule</h2>
   <label><input type="checkbox" name="scheduleEnabled">Follow a schedule (needs Wi-Fi once to set the clock)</label>
   <div id="schedEd"></div>
   <div class="f"><div><label>Away: heat to (<span class="u"></span>)</label><input name="awayHeat" type="number" step="0.5"></div>
   <div><label>Away: cool to (<span class="u"></span>)</label><input name="awayCool" type="number" step="0.5"></div></div>
  </div>
- <div class="card"><h2>Alerts &amp; safety</h2><div class="f">
+ <div class="card" data-g="alerts"><h2>Alerts &amp; safety</h2><div class="f">
   <div><label><input type="checkbox" name="freezeProtect">Freeze protection (heat even when Off)</label></div>
   <div><label>Freeze limit (<span class="u"></span>)</label><input name="freeze" type="number" step="0.5"></div>
   <div><label>Long-run alert after (min, 0 = off)</label><input name="longRunAlertMin" type="number" min="0" max="600" step="10"></div>
   <div><label>Filter reminder after fan hours (0 = off)</label><input name="filterHours" type="number" min="0" max="2000" step="10"></div>
-  <div><label>Temperature sensor</label><select name="tempSource"><option value="0">DS18B20 probe</option><option value="1">SHT31 (temperature + humidity)</option></select></div>
-  <div><label><input type="checkbox" name="updateCheck">Check GitHub for updates once a day</label></div>
  </div></div>
- <div class="card"><h2>Screen brightness</h2><div class="f">
+ <div class="card" data-g="display"><h2>Screen brightness</h2><div class="f">
   <div><label>Day brightness (%)</label><input name="dayBrightness" type="number" min="1" max="100"></div>
   <div><label>Night brightness (%)</label><input name="nightBrightness" type="number" min="1" max="100"></div>
   <div><label>Day starts</label><input name="dayStart" type="time"></div>
@@ -160,15 +168,25 @@ progress{width:100%}
   <div><label>Brightness above room light (%)</label><input name="lightOffsetPct" type="number" min="0" max="100"></div>
   <div><label>Never dimmer than (%)</label><input name="minBrightness" type="number" min="1" max="100"></div>
  </div></div>
- <div class="card"><h2>Clock</h2>
+ <div class="card" data-g="net"><h2>Clock</h2>
   <label>Time zone</label><select name="tzSel">
    <option value="EST5EDT,M3.2.0,M11.1.0">Eastern</option><option value="CST6CDT,M3.2.0,M11.1.0">Central</option>
    <option value="MST7MDT,M3.2.0,M11.1.0">Mountain</option><option value="MST7">Arizona</option>
    <option value="PST8PDT,M3.2.0,M11.1.0">Pacific</option><option value="AKST9AKDT,M3.2.0,M11.1.0">Alaska</option>
    <option value="HST10">Hawaii</option><option value="custom">Custom (POSIX TZ)…</option></select>
   <input name="timezone" style="margin-top:6px" hidden>
+  <div class="f" style="margin-top:10px">
+   <div><label>Time server 1</label><input name="ntp0" placeholder="pool.ntp.org"></div>
+   <div><label>Time server 2</label><input name="ntp1" placeholder="time.nist.gov"></div>
+   <div><label>Time server 3</label><input name="ntp2" placeholder="optional"></div></div>
+  <p class="hint">The clock is set over the internet from these time servers (NTP) once Wi-Fi connects, tried in order. Your router or a local server works too. <span id="clockNow"></span></p>
  </div>
- <div class="card"><h2>Home Assistant (MQTT)</h2>
+ <div class="card" data-g="net"><h2>Device</h2><div class="f">
+  <div><label>Device name (hostname)</label><input name="hostname"></div>
+  <div><label>Setup hotspot password</label><input name="apPassword" type="password" placeholder="unchanged" autocomplete="new-password"></div>
+  <div><label><input type="checkbox" name="updateCheck">Check GitHub for updates once a day</label></div>
+ </div><p class="hint">Saved Wi-Fi networks are on the Wi-Fi tab.</p></div>
+ <div class="card" data-g="integ"><h2>Home Assistant (MQTT)</h2>
   <p class="hint">Optional. Matter already works with Home Assistant's Matter integration; MQTT adds the fan setting and works without a Matter server.</p>
   <label><input type="checkbox" name="mqttEnabled">Enable MQTT</label>
   <div class="f"><div><label>Broker host</label><input name="mqttHost" placeholder="homeassistant.local"></div>
@@ -178,13 +196,11 @@ progress{width:100%}
   <div><label>Base topic</label><input name="mqttBaseTopic"></div>
   <div><label>Discovery prefix</label><input name="mqttDiscoveryPrefix"></div></div>
  </div>
- <div class="card"><h2>Access</h2><div class="f">
-  <div><label>Web page password (user "admin")</label><input name="adminPassword" type="password" placeholder="unchanged" autocomplete="new-password">
+ <div class="card" data-g="security"><h2>Web page password</h2><div class="f">
+  <div><label>Password (user "admin")</label><input name="adminPassword" type="password" placeholder="unchanged" autocomplete="new-password">
    <p class="hint" id="pwHint"></p></div>
-  <div><label>Setup hotspot password</label><input name="apPassword" type="password" placeholder="unchanged" autocomplete="new-password"></div>
-  <div><label>Device name (hostname)</label><input name="hostname"></div>
  </div></div>
- <div class="row"><button class="btn" type="submit">Save settings</button></div>
+ <div class="row"><button class="btn" type="submit">Save settings</button><span class="muted">Saves every section.</span></div>
  </form>
 </section>
 
@@ -196,7 +212,7 @@ progress{width:100%}
   <div id="updStatus" class="muted"></div>
   <div class="row" style="margin:10px 0 14px"><button class="btn sec" id="updCheck">Check for update</button>
    <button class="btn" id="updInstall" hidden>Install update</button></div>
-  <p class="hint">Or upload a file: pick the <b>-ota.bin</b> file for this variant from the GitHub release. Heating and cooling pause during the update, and settings are kept.</p>
+  <p class="hint">Or upload a file: pick the <b>HomeThermostat-thermostat-…-ota.bin</b> file from the GitHub release. Heating and cooling pause during the update, and settings are kept.</p>
   <input type="file" id="fw" accept=".bin"><progress id="fwp" value="0" max="100" hidden></progress>
   <div class="row" style="margin-top:10px"><button class="btn" id="fwgo">Install update</button>
    <a class="btn sec" href="https://github.com/peepsnet/Home-Thermostat/releases" target="_blank" rel="noopener">Releases</a></div>
@@ -226,6 +242,11 @@ async function api(path,body,method){
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));
  $$('main>section').forEach(s=>s.hidden=s.id!==b.dataset.t);
  if(b.dataset.t==='wifi')loadWifi();if(b.dataset.t==='settings')loadSettings();if(b.dataset.t==='history')loadHistory()});
+
+function showGroup(g){$$('#sgNav button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
+ $$('#sf .card[data-g]').forEach(c=>c.hidden=c.dataset.g!==g);try{localStorage.sg=g}catch(e){}}
+$$('#sgNav button').forEach(b=>b.onclick=()=>showGroup(b.dataset.g));
+try{showGroup(localStorage.sg||'equip')}catch(e){showGroup('equip')}
 
 function render(){
  if(!S)return;
@@ -264,7 +285,7 @@ function render(){
  $('#heatV').textContent=fmt(S.heatC);$('#coolV').textContent=fmt(S.coolC);
  $('#gapHint').textContent=`Heat and cool stay at least ${d2u(S.deadbandC).toFixed(F()?0:1)}° apart.`;
  const w=S.wifi;$('#net').textContent=w.connected?`${w.ssid} · ${w.ip}`:(w.ap?`Setup hotspot ${w.apSsid}`:'Offline');
- $('#about').innerHTML=`Version <b>${S.version}</b> (${S.variant}, ${S.commit})<br>Up ${Math.floor(S.uptimeS/3600)} h ${Math.floor(S.uptimeS%3600/60)} min · Wi-Fi ${w.connected?w.rssi+' dBm':'off'} · MQTT ${S.mqtt.enabled?(S.mqtt.connected?'connected':'not connected'):'off'} · Screen ${S.display.brightness}%`;
+ $('#about').innerHTML=`Version <b>${S.version}</b> (${S.commit})<br>${S.board}${S.boardAuto?' (detected)':''}<br>Up ${Math.floor(S.uptimeS/3600)} h ${Math.floor(S.uptimeS%3600/60)} min · Wi-Fi ${w.connected?w.rssi+' dBm':'off'} · MQTT ${S.mqtt.enabled?(S.mqtt.connected?'connected':'not connected'):'off'} · Screen ${S.display.brightness}%`;
  $('#title').textContent=S.hostname||'Thermostat';
  const m=S.matter;$('#matterCard').hidden=!m.enabled;
  if(m.enabled)$('#matter').innerHTML=m.commissioned?'Paired with a Matter controller.':
@@ -347,7 +368,7 @@ const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2
 const mh=s=>{const[a,b]=s.split(':').map(Number);return a*60+b};
 async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'),uF=CFG.unitsF;
  $$('.u').forEach(e=>e.textContent=uF?'°F':'°C');const d=c=>+(uF?c*1.8:c).toFixed(1);
- f.heatEnabled.checked=CFG.heatEnabled;f.fanWithHeat.checked=CFG.fanWithHeat;f.relayActiveLow.value=CFG.relayActiveLow?'1':'0';f.unitsF.value=uF?'1':'0';
+ f.heatEnabled.checked=CFG.heatEnabled;f.fanWithHeat.checked=CFG.fanWithHeat;f.relayActiveLow.value=CFG.relayActiveLow?'1':'0';f.board.value=String(CFG.board||0);f.unitsF.value=uF?'1':'0';
  f.deadband.value=d(CFG.deadbandC);f.hysteresis.value=d(CFG.hysteresisC);f.offset.value=d(CFG.sensorOffsetC);
  f.minOffMin.value=CFG.minOffS/60;f.minOnMin.value=CFG.minOnS/60;f.fanOverrunS.value=CFG.fanOverrunS;
  f.dayBrightness.value=CFG.dayBrightness;f.nightBrightness.value=CFG.nightBrightness;
@@ -366,6 +387,8 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
  f.lightSensor.checked=CFG.lightSensor;f.lightOffsetPct.value=CFG.lightOffsetPct;f.minBrightness.value=CFG.minBrightness;
  const known=[...f.tzSel.options].some(o=>o.value===CFG.timezone);f.tzSel.value=known?CFG.timezone:'custom';
  f.timezone.value=CFG.timezone;f.timezone.hidden=known;
+ [0,1,2].forEach(i=>f['ntp'+i].value=(CFG.ntp||[])[i]||'');
+ $('#clockNow').textContent=S&&S.time?'Thermostat time now: '+S.time+'.':'The clock is not set yet.';
  f.mqttEnabled.checked=CFG.mqttEnabled;f.mqttHost.value=CFG.mqttHost;f.mqttPort.value=CFG.mqttPort;f.mqttUser.value=CFG.mqttUser;
  f.mqttBaseTopic.value=CFG.mqttBaseTopic;f.mqttDiscoveryPrefix.value=CFG.mqttDiscoveryPrefix;f.hostname.value=CFG.hostname;
  f.mqttPass.value='';f.adminPassword.value='';f.apPassword.value='';
@@ -374,12 +397,12 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
 }catch(e){toast(e.message)}}
 $('#sf').tzSel.onchange=e=>{const f=$('#sf');f.timezone.hidden=e.target.value!=='custom';if(e.target.value!=='custom')f.timezone.value=e.target.value};
 $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.value==='1',c=v=>+(uF?v/1.8:v).toFixed(3);
- const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,relayActiveLow:f.relayActiveLow.value==='1',unitsF:uF,
+ const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,relayActiveLow:f.relayActiveLow.value==='1',board:+f.board.value,unitsF:uF,
   deadbandC:c(+f.deadband.value),hysteresisC:c(+f.hysteresis.value),sensorOffsetC:c(+f.offset.value),
   minOffS:Math.round(+f.minOffMin.value*60),minOnS:Math.round(+f.minOnMin.value*60),fanOverrunS:+f.fanOverrunS.value,
   dayBrightness:+f.dayBrightness.value,nightBrightness:+f.nightBrightness.value,dayStartMin:mh(f.dayStart.value),nightStartMin:mh(f.nightStart.value),
   lightSensor:f.lightSensor.checked,lightOffsetPct:+f.lightOffsetPct.value,minBrightness:+f.minBrightness.value,
-  timezone:f.tzSel.value==='custom'?f.timezone.value:f.tzSel.value,
+  timezone:f.tzSel.value==='custom'?f.timezone.value:f.tzSel.value,ntp:[f.ntp0.value,f.ntp1.value,f.ntp2.value],
   mqttEnabled:f.mqttEnabled.checked,mqttHost:f.mqttHost.value,mqttPort:+f.mqttPort.value,mqttUser:f.mqttUser.value,
   mqttBaseTopic:f.mqttBaseTopic.value,mqttDiscoveryPrefix:f.mqttDiscoveryPrefix.value,hostname:f.hostname.value};
  const C=v=>+(uF?(v-32)*5/9:v).toFixed(2);

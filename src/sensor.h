@@ -7,8 +7,8 @@
 
 class TempSensor {
  public:
-  explicit TempSensor(uint8_t pin);
-  void begin();
+  TempSensor();
+  void begin(int pin);  // -1: no sensor on this board
 
   // Returns true when a fresh, plausible reading was stored in outC.
   bool poll(uint32_t nowMs, float& outC);
@@ -20,6 +20,7 @@ class TempSensor {
   bool discover();
 
   OneWire bus_;
+  int pin_ = -1;
   DallasTemperature dt_;
   DeviceAddress addr_{};
   bool present_ = false;

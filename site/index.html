@@ -40,30 +40,11 @@
   <p class="version" id="version">Loading version…</p>
 
   <div class="card">
-    <h2>Touchscreen firmware (2.8" PanelLan board)</h2>
-    <p>For the PanelLan ZX2D80CE02S 2.8" touchscreen (also sold as SC05_X / WT32S3-28S PRO). Matter, the web page and the on-screen thermostat.</p>
-    <esp-web-install-button manifest="manifest-touch28.json">
-      <button slot="activate">Install touchscreen firmware</button>
-      <span slot="unsupported" class="warn">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>
-      <span slot="not-allowed" class="warn">Flashing needs a secure (https) page.</span>
-    </esp-web-install-button>
-  </div>
-
-  <div class="card">
-    <h2>Matter firmware (plain ESP32-S3 board, no screen)</h2>
-    <p>Works with Apple Home, Google Home, Alexa and Home Assistant through Matter, plus the built-in web page.</p>
-    <esp-web-install-button manifest="manifest-matter.json">
-      <button slot="activate">Install Matter firmware</button>
-      <span slot="unsupported" class="warn">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>
-      <span slot="not-allowed" class="warn">Flashing needs a secure (https) page.</span>
-    </esp-web-install-button>
-  </div>
-
-  <div class="card">
-    <h2>Standalone firmware</h2>
-    <p>Same thermostat without Matter or screen: web page and optional MQTT for Home Assistant.</p>
-    <esp-web-install-button manifest="manifest-standalone.json">
-      <button slot="activate">Install standalone firmware</button>
+    <h2>Thermostat firmware</h2>
+    <p>Matter (Apple Home, Google Home, Alexa, Home Assistant), the built-in web page, and the on-screen thermostat.</p>
+    <p>One firmware for both boards: the PanelLan 2.8" touchscreen (ZX2D80CE02S / SC05_X / WT32S3-28S PRO) and a plain ESP32-S3 DevKitC-1 without a screen. It finds the touchscreen by itself; to override, use <b>Settings → Equipment → Board</b> on the thermostat's web page.</p>
+    <esp-web-install-button manifest="manifest-thermostat.json">
+      <button slot="activate">Install thermostat firmware</button>
       <span slot="unsupported" class="warn">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>
       <span slot="not-allowed" class="warn">Flashing needs a secure (https) page.</span>
     </esp-web-install-button>
