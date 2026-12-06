@@ -2,6 +2,14 @@
 
 ## 0.1.2 (unreleased)
 
+- Settings > Security (web) and Settings > Wireless & security (touchscreen):
+  individual switches for Wi-Fi, setup hotspot, Bluetooth, Matter, web page,
+  MQTT, mDNS, update check, clock sync and serial setup, plus "Require web
+  password". Serial `radios on` turns everything back on.
+- The setup hotspot stops after 10 minutes without a client (restart it from
+  Settings > Wi-Fi networks or by rebooting). The status icon is a router with
+  a Wi-Fi signal while the hotspot is up.
+
 - Fix crash after Matter starts (`esp_netif_create_default_wifi_ap` assert,
   "duplicate key"): Wi-Fi is now initialised in STA mode before Matter, as the
   Arduino Matter examples do, and the setup hotspot starts only after Matter.
