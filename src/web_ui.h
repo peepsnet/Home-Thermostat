@@ -23,7 +23,7 @@ nav button.on{background:var(--card);color:var(--text);font-weight:600}
 main{max-width:760px;margin:0 auto;padding:12px 16px 48px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
 .card h2{font-size:1rem;margin:0 0 10px}
-.big{font-size:3.4rem;font-weight:300;line-height:1;margin:4px 0}
+table{width:100%;border-collapse:collapse}td{padding:4px 6px 4px 0;vertical-align:top}.big{font-size:3.4rem;font-weight:300;line-height:1;margin:4px 0}
 .muted{color:var(--muted)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .chip{background:var(--chip);border-radius:99px;padding:3px 10px;font-size:.85rem}
 .chip.cool{color:var(--cool)}.chip.heat{color:var(--heat)}.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}
@@ -56,7 +56,7 @@ progress{width:100%}
 </style></head><body>
 <header><h1 id="title">Thermostat</h1><span class="chip" id="net">…</span></header>
 <nav><button data-t="home" class="on">Home</button><button data-t="wifi">Wi-Fi</button>
-<button data-t="history">History</button><button data-t="settings">Settings</button><button data-t="system">System</button></nav>
+<button data-t="history">History</button><button data-t="settings">Settings</button><button data-t="system">System</button><button data-t="debug" id="dbgTab" hidden>Debugging</button></nav>
 <main>
 <section id="home">
  <div id="testBan" class="banner" hidden></div>
@@ -65,11 +65,11 @@ progress{width:100%}
  <div id="longrun" class="banner" hidden></div>
  <div id="filterDue" class="banner info" hidden>Time to change the air filter. <button class="btn sec" id="filterReset2">I changed it</button></div>
  <div id="updBanner" class="banner info" hidden></div>
- <div class="card">
+ <div class="card" style="text-align:center">
   <div class="muted">Indoor temperature</div>
   <div class="big" id="temp">--</div>
   <div class="muted" id="rh"></div>
-  <div class="row" id="chips"></div>
+  <div class="row" id="chips" style="justify-content:center"></div>
  </div>
  <div class="card"><h2>Setpoints</h2>
   <div class="sp">
@@ -206,6 +206,12 @@ progress{width:100%}
  </form>
 </section>
 
+<section id="debug" hidden>
+ <div class="card"><h2>Temperature sensors</h2><div id="dbgSens" class="muted"></div></div>
+ <div class="card"><h2>Relays</h2><div id="dbgRelays" class="muted"></div>
+  <p class="hint">Pin is the level read back from the output pin. Energised accounts for the relay type (active low or high). Wants is what the controller asks for; Commanded is what the firmware last applied.</p></div>
+ <div class="card"><h2>System</h2><div id="dbgSys" class="muted"></div></div>
+</section>
 <section id="system" hidden>
  <div class="card"><h2>About</h2><div id="about" class="muted"></div></div>
  <div class="card" id="matterCard"><h2>Matter</h2><div id="matter" class="muted"></div>
@@ -219,6 +225,8 @@ progress{width:100%}
   <div class="row" style="margin-top:10px"><button class="btn" id="fwgo">Install update</button>
    <a class="btn sec" href="https://github.com/peepsnet/Home-Thermostat/releases" target="_blank" rel="noopener">Releases</a></div>
  </div>
+ <div class="card"><h2>Debugging</h2>
+  <label><input type="checkbox" id="dbgChk">Show the Debugging tab (raw sensor readings and relay states)</label></div>
  <div class="card"><h2>Backup</h2>
   <p class="hint" id="bkHint"></p>
   <div class="row"><a class="btn sec" href="/api/backup" download>Download backup</a>
@@ -296,13 +304,34 @@ function render(){
  const m=S.matter;$('#matterCard').hidden=!m.enabled;
  if(m.enabled)$('#matter').innerHTML=m.commissioned?'Paired with a Matter controller.':
   `Not paired. In your Matter app choose Add device and enter <b>${m.code}</b>, or <a href="${m.qr}" target="_blank" rel="noopener">show the QR code</a>.`;
+ $('#dbgTab').hidden=!S.showDebug;$('#dbgChk').checked=!!S.showDebug;
+ if(!S.showDebug&&!$('#debug').hidden)$('nav button[data-t=home]').click();
+ if(S.showDebug&&S.debug)renderDebug(S.debug);
  $('#ambient').textContent=S.display.ambient>=0?`Room light now: ${S.display.ambient}%`:'No light sensor fitted on this board.';
 }
+function renderDebug(d){
+ const T=c=>c==null?'--':c.toFixed(2)+' °C / '+(c*1.8+32).toFixed(2)+' °F',row=(a,b)=>`<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
+ const ds=d.ds18b20,sh=d.sht31;
+ $('#dbgSens').innerHTML='<table>'+row('DS18B20 (GPIO '+ds.pin+')',ds.found?'found, '+ds.devices+' on bus':'not found')
+  +row('DS18B20 raw reading',ds.rawC!=null?T(ds.rawC)+' ('+ds.ageS+' s ago)':'none yet')
+  +row('SHT31',sh.found?(sh.reading?'found':'found, no recent reading'):'not found')
+  +row('SHT31 temperature',sh.tempC!=null?T(sh.tempC):'--')+row('SHT31 humidity',sh.rh!=null?sh.rh.toFixed(1)+' %':'--')
+  +row('Temperature source',d.tempSource)+row('Calibration offset',(d.offsetC>=0?'+':'')+d.offsetC.toFixed(2)+' °C')
+  +row('Value the thermostat uses',T(d.usedC))+row('Sensor fault',d.fault?'YES':'no')+'</table>';
+ const on=(v,t,f)=>`<span class="chip ${v?'ok':''}">${v?t:f}</span>`;
+ $('#dbgRelays').innerHTML='<table><tr><td>Relay</td><td>GPIO</td><td>Pin</td><td>Energised</td><td>Wants</td><td>Commanded</td></tr>'+d.relays.list.map(r=>r.pin<0?`<tr><td>${r.name}</td><td colspan="5">not wired on this board</td></tr>`:
+  `<tr><td>${r.name}</td><td>${r.pin}</td><td>${r.level?'HIGH':'LOW'}</td><td>${on(r.energised,'ON','off')}</td><td>${on(r.want,'on','off')}</td><td>${on(r.applied,'on','off')}</td></tr>`).join('')+'</table>'
+  +'<div class="hint">Relay type: '+(d.relays.activeLow?'active low':'active high')+'</div>';
+ const s=d.system;
+ $('#dbgSys').innerHTML='<table>'+row('Wi-Fi signal',s.rssi?s.rssi+' dBm':'not connected')+row('Free memory',(s.heap/1024).toFixed(0)+' KB (lowest '+(s.heapMin/1024).toFixed(0)+' KB)')
+  +row('Free PSRAM',(s.psram/1024).toFixed(0)+' KB')+row('Chip temperature',s.chipC.toFixed(1)+' °C')
+  +row('Light sensor',s.ambient>=0?s.ambient+' %':'none')+row('Backlight',s.backlight+' %')+'</table>'}
 async function poll(){try{S=await api('/api/state');render()}catch(e){$('#net').textContent='Disconnected'}}
 setInterval(poll,3000);poll();
 
 $$('#modes button').forEach(b=>b.onclick=async()=>{try{S=await api('/api/control',{mode:b.dataset.m});render()}catch(e){toast(e.message)}});
 $$('#fan button').forEach(b=>b.onclick=async()=>{try{S=await api('/api/control',{fanOn:b.dataset.f==='1'});render()}catch(e){toast(e.message)}});
+$('#dbgChk').onchange=async e=>{try{await api('/api/settings',{showDebug:e.target.checked});await poll()}catch(x){toast(x.message);e.target.checked=!e.target.checked}};
 let spTimer=null,pend={};
 $$('[data-sp]').forEach(b=>b.onclick=()=>{
  const k=b.dataset.sp,step=F()?1:0.5,cur=t2u(k==='heat'?S.heatC:S.coolC);

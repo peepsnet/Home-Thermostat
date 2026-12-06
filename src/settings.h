@@ -70,6 +70,7 @@ struct AppConfig {
   float awayCoolC = F2C(85);
 
   // --- Updates ----------------------------------------------------------------
+  bool showDebug = false;   // show the Debugging tab on the web page
   bool updateCheck = true;  // look for new GitHub releases once a day
 
   // --- Network --------------------------------------------------------------
