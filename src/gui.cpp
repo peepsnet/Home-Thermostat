@@ -1105,7 +1105,7 @@ const WItem W_ITEMS[] = {
     {"Matter", &AppConfig::matterOn, true, true, "Apple Home, Google Home and similar apps lose the thermostat."},
     {"Web page", &AppConfig::webOn, true, true,
      "The web page, its setup hotspot page and firmware upload stop. Settings are then changed here."},
-    {"Home Assistant (MQTT)", &AppConfig::mqttEnabled, true, false, nullptr},
+    {"Home Assistant", &AppConfig::mqttEnabled, true, false, nullptr},
     {"mDNS name", &AppConfig::mdnsOn, true, true, nullptr},
     {"Update check", &AppConfig::updateCheck, true, false, nullptr},
     {"Clock sync (NTP)", &AppConfig::ntpOn, true, true, "The clock and the schedule need it."},
@@ -1171,17 +1171,26 @@ void reqPwCb(lv_event_t* e) {
 
 lv_obj_t* wReqPw = nullptr;
 
+// Keep a row's text clear of the switch on the right.
+void capLabel(lv_obj_t* r) {
+  lv_obj_t* l = lv_obj_get_child(r, 0);
+  lv_obj_set_width(l, scrW - 12 - 16 - 70);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+}
+
 void buildWireless() {
   scrWireless = newScreen();
   header(scrWireless, "Wireless");
   lv_obj_t* col = column(scrWireless);
   for (int i = 0; i < W_N; i++) {
     lv_obj_t* r = row(col, W_ITEMS[i].name);
+    capLabel(r);
     wSw[i] = lv_switch_create(r);
     lv_obj_align(wSw[i], LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(wSw[i], wirelessCb, LV_EVENT_VALUE_CHANGED, (void*)(intptr_t)i);
   }
-  lv_obj_t* r = row(col, "Require web password");
+  lv_obj_t* r = row(col, "Web password needed");
+  capLabel(r);
   wReqPw = lv_switch_create(r);
   lv_obj_align(wReqPw, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(wReqPw, reqPwCb, LV_EVENT_VALUE_CHANGED, nullptr);
