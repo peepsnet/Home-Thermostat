@@ -110,6 +110,11 @@ To release: run **build** on `main` and pick `patch`, `minor` or `major` for
 with the `-full.bin` (first install) and `-ota.bin` (web UI update) files, and
 finally starts the **pages** workflow to update the web flasher.
 
+**release** can also be run on its own (on `main`). It publishes the firmware
+from the latest successful **build** run on main (or a run id you give) without
+rebuilding, and stops if that build isn't main's current commit or its version
+is already released. Use it to retry a release whose publish step failed.
+
 One-time setup: in the repo's **Settings → Pages**, set **Source** to
 **GitHub Actions**.
 
