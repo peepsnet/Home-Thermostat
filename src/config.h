@@ -27,7 +27,7 @@
 // ---------------------------------------------------------------------------
 // First-boot setpoints (Celsius). After that the last values are remembered.
 // ---------------------------------------------------------------------------
-constexpr float DEFAULT_COOL_SETPOINT_C = 24.5f;  // 76 F
+constexpr float DEFAULT_COOL_SETPOINT_C = (76.0f - 32.0f) * 5.0f / 9.0f;  // 76 F
 constexpr float DEFAULT_HEAT_SETPOINT_C = 20.0f;  // 68 F
 
 // ---------------------------------------------------------------------------

@@ -2,6 +2,8 @@
 
 #include <Preferences.h>
 
+#include "ThermoCore.h"
+
 namespace settings {
 
 static const char* NS = "cfg";
@@ -239,11 +241,36 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.s("mqttDiscoveryPrefix", n.mqttDiscoveryPrefix, 1, 63);
 
   if (!c.ok) return false;
+  snapTemps(n);
   cfg = n;
   return true;
 }
 
 }  // namespace
+
+void snapTemps(AppConfig& c) {
+  const bool f = c.unitsF;
+  // Smallest allowed swing is half a degree in either unit.
+  c.hysteresisC = thermo::snapDeltaC(c.hysteresisC, f);
+  const float minStep = f ? 0.5f * 5.0f / 9.0f : 0.5f;
+  if (c.hysteresisC < minStep) c.hysteresisC = minStep;
+  c.deadbandC = thermo::snapDeltaC(c.deadbandC, f);
+  if (c.deadbandC < 2.5f) c.deadbandC = f ? 4.5f * 5.0f / 9.0f : 2.5f;  // Matter needs >= 2.5 C
+  c.sensorOffsetC = thermo::snapDeltaC(c.sensorOffsetC, f);
+  c.freezeC = thermo::snapC(c.freezeC, f);
+  // Rounding both ends of a pair can't shrink the gap below a deadband that is
+  // itself a whole number of half steps; the fix-up covers older stored values.
+  auto pair = [&](float& heat, float& cool) {
+    heat = thermo::snapC(heat, f);
+    cool = thermo::snapC(cool, f);
+    if (cool - heat < c.deadbandC - 0.01f) cool = thermo::snapC(heat + c.deadbandC + minStep * 0.49f, f);
+  };
+  for (size_t i = 0; i < SCHEDULE_PERIODS; i++) {
+    pair(c.weekday[i].heatC, c.weekday[i].coolC);
+    pair(c.weekend[i].heatC, c.weekend[i].coolC);
+  }
+  pair(c.awayHeatC, c.awayCoolC);
+}
 
 bool merge(AppConfig& cfg, JsonObjectConst in, String& err) {
   return mergeImpl(cfg, in, err, false);

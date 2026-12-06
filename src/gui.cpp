@@ -55,14 +55,17 @@ float stepDisp() { return unitsF() ? 1.0f : 0.5f; }
 String fmtSet(float c) {
   char b[12];
   const float d = toDisp(c);
-  if (unitsF()) snprintf(b, sizeof b, "%d°", (int)lroundf(d));
-  else snprintf(b, sizeof b, "%.1f°", roundf(d * 2) / 2);
+  const float h = roundf(d * 2) / 2;  // setpoints are always .0 or .5
+  if (unitsF() && fabsf(h - roundf(h)) < 0.01f) snprintf(b, sizeof b, "%d°", (int)lroundf(h));
+  else snprintf(b, sizeof b, "%.1f°", h);
   return b;
 }
-// Next setpoint one step up/down, snapped to whole °F or half °C.
+// Next setpoint one step up/down: whole °F or half °C. A 76.5 °F setpoint
+// (set from the web or Home Assistant) steps to 77 or 76.
 float stepSet(float c, int dir) {
   const float s = stepDisp();
-  float d = roundf(toDisp(c) / s) * s + dir * s;
+  const float q = toDisp(c) / s;
+  const float d = (dir > 0 ? floorf(q + 0.001f) + 1 : ceilf(q - 0.001f) - 1) * s;
   return fromDisp(d);
 }
 
@@ -380,7 +383,22 @@ void buildHome() {
   lv_obj_set_pos(gear, 184, 278);
 }
 
+static String actionTextBase(uint32_t& color);
+
+// Test mode (serial console) is always shown, with its time left.
 String actionText(uint32_t& color) {
+  String s = actionTextBase(color);
+  if (app::testActive()) {
+    const uint32_t left = app::testLeftS();
+    char b[24];
+    snprintf(b, sizeof b, "TEST %u:%02u  ", (unsigned)(left / 60), (unsigned)(left % 60));
+    s = String(b) + s;
+    color = C_WARN;
+  }
+  return s;
+}
+
+static String actionTextBase(uint32_t& color) {
   thermo::Controller& c = app::ctl();
   color = C_DIM;
   if (c.sensorFault()) {

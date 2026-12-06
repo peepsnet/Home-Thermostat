@@ -48,4 +48,9 @@ void matterDecommission();
 
 void requestReboot(uint32_t delayMs = 500);
 
+// Serial-console test mode (fake room temperature, 30 minutes at most).
+bool testActive();
+uint32_t testLeftS();
+float testTempC();  // NAN when the real sensor is used
+
 }  // namespace app
