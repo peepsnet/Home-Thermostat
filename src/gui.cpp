@@ -712,6 +712,8 @@ void buildSettings() {
   lv_obj_t* hint = label(col, "More settings on the web page:", &lv_font_montserrat_12, C_DIM);
   lv_obj_set_width(hint, lv_pct(100));
   lMenuIp = label(col, "", &lv_font_montserrat_14, C_TEXT);
+  lv_obj_set_width(lMenuIp, lv_pct(100));
+  lv_label_set_long_mode(lMenuIp, LV_LABEL_LONG_WRAP);
 }
 
 void buildSched() {
