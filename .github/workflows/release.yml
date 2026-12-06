@@ -87,15 +87,6 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-      # Thermostats on 0.1.x look for their old variant's update file; give
-      # them the one firmware under those names so they can update to it.
-      - name: Update files for older firmware
-        run: |
-          v="${{ steps.ver.outputs.version }}"
-          for old in matter touch28 standalone; do
-            cp "dist/HomeThermostat-thermostat-v$v-ota.bin" "dist/HomeThermostat-$old-v$v-ota.bin"
-          done
-
       - name: Commit and tag
         run: |
           v="${{ steps.ver.outputs.version }}"
