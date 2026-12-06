@@ -36,12 +36,42 @@
 #include "version.h"
 #include "web.h"
 
+#include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
+#include <mbedtls/platform.h>
+
+// TLS (GitHub update check) needs two 16 kB buffers per connection, and the
+// core puts them in internal RAM, which Matter, Bluetooth, Wi-Fi and the
+// screen already use up (the largest free piece is ~10 kB). Send mbedTLS to
+// the 2 MB PSRAM instead; internal RAM is only the fallback.
+static void* tlsCalloc(size_t n, size_t size) {
+  void* p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+static void tlsFree(void* p) { heap_caps_free(p); }  // works for either heap
+
 #ifndef USE_MATTER
 #define USE_MATTER 1
 #endif
 
 #if USE_MATTER
 #include <Matter.h>
+#include <platform/CHIPDeviceLayer.h>
+
+// Bluetooth and Wi-Fi share one radio. While Matter advertises over
+// Bluetooth for pairing, Wi-Fi gets only part of the airtime, so the web page
+// crawls. Once we are on our own Wi-Fi, Matter can still be paired over the
+// network (it is announced there too), so Bluetooth pairing turns off.
+// Pairing without Wi-Fi (setup hotspot) still uses Bluetooth.
+static void matterBleAdvertising(bool on) {
+  static int current = -1;
+  if (current == (int)on) return;
+  current = on;
+  chip::DeviceLayer::PlatformMgr().LockChipStack();
+  chip::DeviceLayer::ConnectivityMgr().SetBLEAdvertisingEnabled(on);
+  chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  Serial.printf("[matter] Bluetooth pairing %s\r\n", on ? "on" : "off (pair over Wi-Fi)");
+}
 static MatterThermostat matterStat;
 static MatterHumiditySensor matterHumidity;
 static bool matterHumidityOn = false;
@@ -225,6 +255,7 @@ static void matterPoll(uint32_t now) {
   // With no saved networks of our own, Matter's commissioned Wi-Fi is the
   // connection; don't let the Wi-Fi manager fight it with a hotspot.
   net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
+  if (!Matter.isDeviceCommissioned()) matterBleAdvertising(!net::connected());
 
   bool changed = false;
   const Mode m = fromMatter(matterStat.getMode());
@@ -479,6 +510,14 @@ static void pollButton(uint32_t now) {
   }
 }
 
+template <typename F>
+static void timed(const char* name, F f) {
+  const uint32_t t0 = millis();
+  f();
+  const uint32_t dt = millis() - t0;
+  if (dt > 500) Serial.printf("[slow] %s took %lu ms\r\n", name, (unsigned long)dt);
+}
+
 // ---------------------------------------------------------------------------
 // Serial console
 // ---------------------------------------------------------------------------
@@ -490,6 +529,11 @@ static void printStatus(uint32_t now) {
                 c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()),
                 (unsigned long)(ctlPtr->lockoutRemainingMs(now) / 1000), ctlPtr->sensorFault(), applied.y,
                 applied.g, applied.w, net::ip().c_str());
+  Serial.printf("[heap] internal free=%u min=%u largest=%u  psram free=%u\r\n",
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
 // Temperatures default to Fahrenheit; add a trailing "c" for Celsius.
@@ -588,12 +632,19 @@ static void pollSerial(uint32_t now) {
 
 // ---------------------------------------------------------------------------
 void setup() {
+  // Internal RAM (~320 kB) is shared by Wi-Fi, Bluetooth (Matter pairing),
+  // Matter, the screen's DMA buffer and lwIP, and runs out once the web page
+  // is in use. Any ordinary allocation over 64 bytes (screen widgets, JSON,
+  // strings, web server, Matter's own heap use) goes to the 2 MB PSRAM
+  // instead. Drivers that need internal RAM ask for it explicitly.
+  if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0) heap_caps_malloc_extmem_enable(64);
   relaysFloat();  // first thing: relays undriven (off) until the polarity is known
   pinMode(PIN_BUTTON, INPUT_PULLUP);
   Serial.begin(115200);
   delay(200);
   Serial.printf("\r\nHome Thermostat %s (%s, %s) starting\r\n", FW_VERSION, FW_VARIANT, FW_COMMIT);
 
+  if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0) mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);
   settings::load(config);
   relaysInit();
   static Controller controller(controllerSettings(DEFAULT_COOL_SETPOINT_C, DEFAULT_HEAT_SETPOINT_C));
@@ -624,9 +675,16 @@ void setup() {
   improv::begin();
   gui::begin();  // touchscreen builds only
 
-  printStatus(millis());
+  printStatus(millis());  // includes the [heap] line: RAM left after start-up
   Serial.println("Type 'help' for commands.");
-  enableLoopWDT();  // reset (relays drop) if loop() hangs for ~5 s
+  // Reset (relays drop) if loop() hangs. 15 s instead of the default 5 s:
+  // a slow web browser or Wi-Fi hiccup can hold one request a few seconds,
+  // which is not a hang and should not reboot the thermostat.
+  {
+    esp_task_wdt_config_t wdt = {.timeout_ms = 15000, .idle_core_mask = 1 << 0, .trigger_panic = true};
+    esp_task_wdt_reconfigure(&wdt);
+  }
+  enableLoopWDT();
 }
 
 void loop() {
@@ -680,13 +738,15 @@ void loop() {
                     ctlPtr->coolSetpoint(), applied.y, applied.g, applied.w};
     stats::loop(now, applied.y, applied.g, applied.w, s, net::timeValid());
   }
-  net::loop(now);
-  web::loop();
-  mqtt::loop(now);
-  improv::loop(now);
-  updater::loop(now, config.updateCheck, net::connected());
+  // Each step is timed; anything that holds the loop for more than half a
+  // second is logged so a slow step shows up in the serial log by name.
+  timed("net", [&] { net::loop(now); });
+  timed("web", [] { web::loop(); });
+  timed("mqtt", [&] { mqtt::loop(now); });
+  timed("improv", [&] { improv::loop(now); });
+  timed("update", [&] { updater::loop(now, config.updateCheck, net::connected()); });
   backlight::loop(now, config, net::timeValid());
-  gui::loop(now);
+  timed("gui", [&] { gui::loop(now); });
   pollSerial(now);
   pollButton(now);
   updateLed(now);

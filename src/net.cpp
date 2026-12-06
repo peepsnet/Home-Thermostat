@@ -4,6 +4,7 @@
 #include <DNSServer.h>
 #include <WiFi.h>
 #include <esp_sntp.h>
+#include <esp_wifi.h>
 #include <time.h>
 
 #if !USE_MATTER
@@ -78,6 +79,10 @@ void onConnected() {
   Serial.printf("[wifi] Connected to \"%s\", IP %s, RSSI %d\r\n", WiFi.SSID().c_str(),
                 WiFi.localIP().toString().c_str(), WiFi.RSSI());
   stopAp();
+  // Wi-Fi power save makes the radio doze between beacons, adding up to a
+  // second before each web request is answered. A wall thermostat is mains
+  // powered, so keep the radio awake. (Refused while Bluetooth is active.)
+  if (esp_wifi_set_ps(WIFI_PS_NONE) != ESP_OK) Serial.println("[wifi] Could not turn off power save");
   if (!ntpStarted) {
     configTzTime(tz.c_str(), "pool.ntp.org", "time.nist.gov");
     ntpStarted = true;
