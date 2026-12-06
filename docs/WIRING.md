@@ -82,7 +82,7 @@ Avoided on purpose: strapping pins 0/3/45/46 for outputs, USB 19/20, and
 
 `hardware/` holds a KiCad carrier board that replaces the off-the-shelf 5 V
 converter and relay module in the bill of materials below: it has the
-24 VAC-to-5 V buck, four G5Q relays and the DS18B20/SHT31 headers. See
+24 VAC-to-5 V buck, three G5Q relays and the DS18B20/SHT31 headers. See
 `hardware/README.md`. With that board the relay drivers are active-high, so build
 with `-DRELAY_ACTIVE_LOW=0`.
 

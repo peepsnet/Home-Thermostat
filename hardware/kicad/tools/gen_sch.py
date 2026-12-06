@@ -166,9 +166,9 @@ def main():
         pin_uuids = "".join('    (pin "%s" (uuid %s))\n' % (p, uid()) for p in pins_of(lib, name))
         body.append(
             '  (symbol (lib_id "%s") (at %.2f %.2f 0) (unit 1)\n'
-            '    (in_bom yes) (on_board yes) (dnp no) (uuid %s)\n%s%s'
+            '    (in_bom %s) (on_board yes) (dnp no) (uuid %s)\n%s%s'
             '    (instances (project "%s" (path "/%s" (reference "%s") (unit 1))))\n  )'
-            % (c["sym"], cx, cy, uid(), props, pin_uuids, PROJECT, ROOT, ref))
+            % (c["sym"], cx, cy, "no" if ref.startswith("H") else "yes", uid(), props, pin_uuids, PROJECT, ROOT, ref))
         pins = pins_of(lib, name)
         for pn, net in c["pins"].items():
             px, py, ang = pins[pn]

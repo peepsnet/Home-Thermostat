@@ -79,7 +79,7 @@ for c in C:
         if n in c["pins"]:
             pad.SetNet(net(nn(c["pins"][n])))
         elif n in c["nc"]:
-            pass
+            pad.SetNet(net("unconnected-(%s-NC-Pad%s)" % (c["ref"], n)))
         elif c["pins"]:
             raise SystemExit("unmapped pad %s.%s" % (c["ref"], n))
     # hide fab/ref clutter: keep reference on silkscreen, value off

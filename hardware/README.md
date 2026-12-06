@@ -1,9 +1,8 @@
 # Carrier PCB (KiCad)
 
-A 112 x 78 mm two-layer board that holds everything on the 24 VAC side of the
-thermostat. The ESP32-S3 / touchscreen board is **not** on the PCB; it connects
-through the 10-pin header J2 with jumper wires, so nothing here depends on the
-touchscreen board's pinout.
+A 100 x 78 mm two-layer board that holds everything on the 24 VAC side of the
+thermostat. The touchscreen board is **not** on the PCB; it connects through the 8-pin
+header J2.
 
 Open `kicad/thermostat.kicad_pro` in KiCad 7 or newer (written with 7.0, KiCad 10 upgrades it on open).
 
@@ -13,12 +12,13 @@ Open `kicad/thermostat.kicad_pro` in KiCad 7 or newer (written with 7.0, KiCad 1
 
 | Block | Parts |
 |---|---|
-| Field terminals J1 | R, C, Y, G, W, O/B (6-pos 5.08 mm screw terminal) |
+| Field terminals J1 | R, C, Y, G, W (5-pos 5.08 mm screw terminal) |
 | Input protection | F1 1.5 A resettable fuse on R, D1 SMBJ33CA bidirectional TVS across R-C |
 | Rectifier | D2-D5 (S1M), full bridge across R-C, C1 100 uF 63 V |
 | 5 V buck | U1 LM2576HVS-5.0 (60 V rated), L1 100 uH, D6 SS36, C2 330 uF |
 | MCU feed | D7 SS14 isolates the buck from USB back-feed; LED1 shows 5 V |
-| Relays | K1 Y, K2 G, K3 W, K4 O/B spare. Omron G5Q-1A4 DC5, NO contacts. Q1-Q4 2N7002 drivers, R1-R4 10 k pull-downs, D8-D11 flyback |
+| 3.3 V | U2 AP2112K-3.3 LDO, C4 1 uF in, C5 10 uF out |
+| Relays | K1 Y, K2 G, K3 W. Omron G5Q-1A4 DC5, NO contacts. Q1-Q3 2N7002 drivers, R1-R3 10 k pull-downs, D8-D10 flyback |
 | Sensors | J3 DS18B20 (GND, DQ, VDD) with R5 4.7 k pull-up, J4 SHT31 (GND, 3V3, SDA, SCL) with R6/R7 pull-ups |
 
 ## Relay part number (read this before ordering)
@@ -33,23 +33,29 @@ heat-strip sequencer is well within rating. The datasheet gives no explicit
 24 V and will not pull in from this board's 5 V rail. Only the DC5 type works.
 (The G5Q-1A4-EU DC5 variant is also fine.)
 
-## J2: wires to the MCU board
+## J2: plugs into the touchscreen board's EXT IOs header
 
-| J2 pin | Signal | Default GPIO |
+J2 is an 8-pin 2.54 mm header in the same order as the PanelLan ZX2D80CE02S
+board's 8-pin **EXT IOs** header. Use a straight 8-wire ribbon or jumper set.
+Check pin 1 against the silkscreen on your board before powering up.
+
+| J2 pin | Signal | GPIO on the touchscreen board |
 |---|---|---|
-| 1 | +5V out to the MCU board's 5V/VIN pin | (via D7, about 4.7 V) |
+| 1 | +5V out (through D7, about 4.7 V) | |
 | 2 | GND | |
-| 3 | 3V3 in from the MCU board | (pull-ups for 1-Wire and I2C) |
-| 4 | RLY_Y | 4 |
-| 5 | RLY_G | 5 |
-| 6 | RLY_W | 6 |
-| 7 | RLY_OB | 7 |
-| 8 | ONEWIRE | 15 |
-| 9 | SDA | 8 |
-| 10 | SCL | 9 |
+| 3 | ONEWIRE (DS18B20 data) | IO10 |
+| 4 | RLY_Y | IO11 |
+| 5 | RLY_G | IO12 |
+| 6 | RLY_W | IO13 |
+| 7 | SDA (SHT31) | IO14 |
+| 8 | SCL (SHT31) | IO21 |
 
-When the touchscreen board arrives, wire each signal to whichever GPIO it
-exposes and set the matching `-D PIN_RELAY_*`, `PIN_ONEWIRE`, `PIN_I2C_*` flags.
+The EXT IOs header has no 3.3 V pin, so U2 (AP2112K-3.3 LDO, fed from the 5 V
+rail) makes the 3.3 V for the DS18B20, SHT31 and the 4.7 k pull-ups.
+
+There are three relays (Y, G, W). The firmware no longer uses O/B, so the spare
+fourth relay and its terminal were removed in rev B. The board has not been
+ordered yet, so a respin to add one back is cheap if you ever want a heat pump.
 
 **Firmware setting:** the relay drivers are active-high (a 10 k pull-down holds
 them off while the GPIO floats at reset). Build with `-DRELAY_ACTIVE_LOW=0`.
@@ -58,7 +64,7 @@ them off while the GPIO floats at reset). Build with `-DRELAY_ACTIVE_LOW=0`.
 
 * The buck is not isolated. That is normal for a thermostat: C is just the
   transformer's return. Do not connect C or R to anything else.
-* Power the MCU board from J2 pin 1. USB can stay connected for flashing; D7
+* Power the touchscreen board from J2 pin 1. USB can stay connected for flashing; D7
   stops USB power flowing back into the buck.
 * Pick L1 and the resettable fuse from the BOM suggestions, but check the
   datasheet ratings (inductor saturation current, PTC voltage rating) before ordering.
