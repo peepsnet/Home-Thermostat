@@ -1,15 +1,35 @@
 name: build
 
-# Manual compile check: Actions > build > Run workflow, then pick the branch.
-# (Releases build and test on their own in release.yml.)
+# The one workflow to run: Actions > build > Run workflow, then pick the branch.
+#
+# "Publish a release" asks what to do after the build:
+#   none   (default) only compile and test, e.g. to check a branch. Nothing is published.
+#   patch / minor / major   also bump the version, publish a GitHub release and update the web flasher.
+#                           Releases only work when run on main.
+# The version is bumped before the build so it is stamped into the firmware that gets released.
+# The release steps live in release.yml and the web flasher in pages.yml; this workflow calls them.
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release after the build?
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
+
+concurrency: build
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
+      - name: Releases only from main
+        if: inputs.release != 'none'
+        run: |
+          [ "${GITHUB_REF}" = "refs/heads/main" ] || { echo "Run this workflow on main to publish a release (or pick 'none')."; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -21,9 +41,30 @@ jobs:
             .pio/libdeps
           key: pio-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
+
+      - name: Bump version
+        id: ver
+        if: inputs.release != 'none'
+        run: |
+          v="$(python scripts/bump_version.py '${{ inputs.release }}')"
+          if git ls-remote --exit-code --tags origin "v$v" >/dev/null; then
+            echo "Tag v$v already exists. Pick patch, minor or major."; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - run: pio test -e native
       - run: pio run -e esp32s3
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
           path: dist/*.bin
+
+  release:
+    needs: build
+    if: inputs.release != 'none'
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+    permissions:
+      contents: write
+      actions: write
