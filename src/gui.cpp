@@ -97,6 +97,9 @@ void touchBegin() {
   Serial.printf("[gui] Touch controller %s at 0x%02x\r\n", touchOk ? "found" : "NOT found", touchAddr());
 }
 
+int32_t dbgRawX = -1, dbgRawY = -1, dbgX = -1, dbgY = -1;  // last touch, for the web Debugging tab
+uint32_t dbgAt = 0;
+
 bool touchRead(int32_t& x, int32_t& y) {
   if (!touchOk) return false;
   Wire.beginTransmission(touchAddr());
@@ -108,6 +111,8 @@ bool touchRead(int32_t& x, int32_t& y) {
   if ((b[0] & 0x0F) == 0) return false;
   int32_t rx = ((b[1] & 0x0F) << 8) | b[2];
   int32_t ry = ((b[3] & 0x0F) << 8) | b[4];
+  dbgRawX = rx;
+  dbgRawY = ry;
   if (TOUCH_SWAP_XY) std::swap(rx, ry);
   if (TOUCH_FLIP_X) rx = DISP_W - 1 - rx;
   if (TOUCH_FLIP_Y) ry = DISP_H - 1 - ry;
@@ -116,11 +121,14 @@ bool touchRead(int32_t& x, int32_t& y) {
   // rx, ry are now in the panel's own portrait frame; turn them into the
   // frame of the rotation the user picked (quarter turns clockwise).
   switch (appliedRot) {
-    case 1: x = DISP_H - 1 - ry; y = rx; break;
+    case 1: x = ry; y = DISP_W - 1 - rx; break;
     case 2: x = DISP_W - 1 - rx; y = DISP_H - 1 - ry; break;
-    case 3: x = ry; y = DISP_W - 1 - rx; break;
+    case 3: x = DISP_H - 1 - ry; y = rx; break;
     default: x = rx; y = ry; break;
   }
+  dbgX = x;
+  dbgY = y;
+  dbgAt = millis();
   return true;
 }
 
@@ -194,6 +202,21 @@ lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font = &lv_
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_label_set_text(l, text);
   return l;
+}
+
+// Even left and right margins for the text in a dialog (title, text and buttons).
+void tidyDialog(lv_obj_t* mb) {
+  lv_obj_t* parts[] = {lv_msgbox_get_header(mb), lv_msgbox_get_content(mb), lv_msgbox_get_footer(mb)};
+  for (lv_obj_t* o : parts) {
+    if (!o) continue;
+    lv_obj_set_style_pad_left(o, 14, 0);
+    lv_obj_set_style_pad_right(o, 14, 0);
+  }
+  lv_obj_t* content = lv_msgbox_get_content(mb);
+  if (content) {
+    const uint32_t n = lv_obj_get_child_count(content);
+    for (uint32_t i = 0; i < n; i++) lv_obj_set_width(lv_obj_get_child(content, i), lv_pct(100));
+  }
 }
 
 // Header with a back button and a title, for the secondary screens.
@@ -379,10 +402,10 @@ void buildHome() {
   else lv_obj_align(lHum, LV_ALIGN_TOP_MID, 0, 82);
   lAction = label(scrHome, "", &lv_font_montserrat_16);
   lv_obj_set_style_text_align(lAction, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_long_mode(lAction, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  lv_label_set_long_mode(lAction, landscape() ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_SCROLL_CIRCULAR);
   if (landscape()) {
-    lv_obj_set_width(lAction, 168);
-    lv_obj_set_pos(lAction, 4, 110);
+    lv_obj_set_width(lAction, 164);
+    lv_obj_set_pos(lAction, 6, 108);
   } else {
     lv_obj_set_width(lAction, scrW - 8);
     lv_obj_align(lAction, LV_ALIGN_TOP_MID, 0, 106);
@@ -411,12 +434,12 @@ void buildHome() {
   lv_obj_add_event_cb(modeBm, modeCb, LV_EVENT_VALUE_CHANGED, nullptr);
 
   btnFan = button(scrHome, "Fan: Auto", fanCb);
-  lv_obj_set_size(btnFan, 92, 38);
-  lv_obj_set_pos(btnFan, 4, landscape() ? 150 : 278);
+  lv_obj_set_size(btnFan, landscape() ? 84 : 92, 38);
+  lv_obj_set_pos(btnFan, 4, landscape() ? 154 : 278);
   lFan = lv_obj_get_child(btnFan, 0);
   btnAway = button(scrHome, "Away", awayCb);
-  lv_obj_set_size(btnAway, 80, 38);
-  lv_obj_set_pos(btnAway, 100, landscape() ? 150 : 278);
+  lv_obj_set_size(btnAway, landscape() ? 76 : 80, 38);
+  lv_obj_set_pos(btnAway, landscape() ? 92 : 100, landscape() ? 154 : 278);
   lAway = lv_obj_get_child(btnAway, 0);
   lv_obj_t* gear = button(scrHome, LV_SYMBOL_SETTINGS, openSettingsCb);
   lv_obj_set_size(gear, 52, 38);
@@ -610,6 +633,7 @@ void rebootCb(lv_event_t*) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  tidyDialog(mb);
   lv_obj_set_width(mb, scrW - 20);
 }
 
@@ -730,6 +754,7 @@ void updInstallCb(lv_event_t*) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  tidyDialog(mb);
   lv_obj_set_width(mb, scrW - 20);
 }
 
@@ -860,6 +885,7 @@ void deleteNetCb(lv_event_t* e) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  tidyDialog(mb);
   lv_obj_set_width(mb, scrW - 20);
 }
 
@@ -944,6 +970,8 @@ void passReadyCb(lv_event_t*) {
     lv_msgbox_add_title(mb, "Not saved");
     lv_msgbox_add_text(mb, err.c_str());
     lv_msgbox_add_close_button(mb);
+    tidyDialog(mb);
+    lv_obj_set_width(mb, scrW - 20);
     return;
   }
   app::configChanged();  // the Wi-Fi manager starts over with the new list
@@ -1128,6 +1156,17 @@ void begin() {
   refreshHome();
   show(scrHome);
   Serial.println("[gui] Touchscreen ready");
+}
+
+bool touchInfo(int& rawX, int& rawY, int& x, int& y, uint32_t& ageMs, uint8_t& rotation) {
+  if (!dbgAt) return false;
+  rawX = dbgRawX;
+  rawY = dbgRawY;
+  x = dbgX;
+  y = dbgY;
+  ageMs = millis() - dbgAt;
+  rotation = appliedRot;
+  return true;
 }
 
 void loop(uint32_t now) {

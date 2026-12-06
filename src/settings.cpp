@@ -42,6 +42,7 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["awayHeatC"] = c.awayHeatC;
   o["awayCoolC"] = c.awayCoolC;
   o["updateCheck"] = c.updateCheck;
+  o["showDebug"] = c.showDebug;
 
   o["hostname"] = c.hostname;
   JsonArray w = o["wifi"].to<JsonArray>();
@@ -183,6 +184,7 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.f("awayCoolC", n.awayCoolC, 20.0f, 35.0f);
   if (c.ok && n.awayCoolC - n.awayHeatC < n.deadbandC) c.fail("awayCoolC", "away setpoints are closer than the minimum gap");
   c.b("updateCheck", n.updateCheck);
+  c.b("showDebug", n.showDebug);
 
   if (c.has("hostname")) {
     String h = in["hostname"].as<String>();

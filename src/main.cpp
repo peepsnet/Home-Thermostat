@@ -84,6 +84,8 @@ using thermo::Mode;
 using thermo::Outputs;
 
 static TempSensor sensor;
+static float rawDsC = NAN;  // last DS18B20 reading before the calibration offset (debug tab)
+static uint32_t rawDsAt = 0;
 static Preferences prefs;  // "thermo": mode, setpoints, fan
 static AppConfig config;
 static Controller* ctlPtr = nullptr;
@@ -479,6 +481,78 @@ static const char* modeKey(Mode m) {
   }
 }
 
+// Raw readings and relay pin states for the web page's Debugging tab.
+static void debugJson(JsonObject d, uint32_t now) {
+  Controller& c = *ctlPtr;
+  JsonObject ds = d["ds18b20"].to<JsonObject>();
+  ds["pin"] = board::get().onewire;
+  ds["found"] = sensor.present();
+  ds["devices"] = sensor.deviceCount();
+  if (!isnan(rawDsC)) {
+    ds["rawC"] = rawDsC;
+    ds["ageS"] = (now - rawDsAt) / 1000;
+  }
+  JsonObject sht = d["sht31"].to<JsonObject>();
+  sht["found"] = humidity::present();
+  sht["reading"] = humidity::hasReading();
+  if (humidity::hasReading()) {
+    sht["tempC"] = humidity::temperatureC();
+    sht["rh"] = humidity::relativeHumidity();
+  }
+  d["tempSource"] = config.tempSource == 1 ? "SHT31" : "DS18B20";
+  d["offsetC"] = config.sensorOffsetC;
+  if (c.hasReading()) d["usedC"] = c.temperature();
+  d["fault"] = c.sensorFault();
+
+  JsonObject r = d["relays"].to<JsonObject>();
+  r["activeLow"] = relayLow;
+  const Outputs want = c.outputs();
+  struct RelayRow {
+    const char* name;
+    int pin;
+    bool want, applied;
+  };
+  const RelayRow rl[] = {
+      {"Y (cool)", pinY, want.y, applied.y},
+      {"G (fan)", pinG, want.g, applied.g},
+      {"W (heat)", pinW, want.w, applied.w},
+      {"O/B", relayPins[3], false, false},
+  };
+  JsonArray arr = r["list"].to<JsonArray>();
+  for (const RelayRow& x : rl) {
+    JsonObject e = arr.add<JsonObject>();
+    e["name"] = x.name;
+    e["pin"] = x.pin;
+    if (x.pin < 0) continue;
+    const int level = gpio_get_level((gpio_num_t)x.pin);
+    e["level"] = level;
+    e["energised"] = (level != 0) != relayLow;  // what the pin is doing to the relay
+    e["want"] = x.want;                         // what the controller asks for
+    e["applied"] = x.applied;                   // what the firmware last commanded
+  }
+
+  JsonObject s = d["system"].to<JsonObject>();
+  s["rssi"] = net::rssi();
+  s["heap"] = ESP.getFreeHeap();
+  s["heapMin"] = ESP.getMinFreeHeap();
+  s["psram"] = ESP.getFreePsram();
+  s["chipC"] = temperatureRead();
+  s["ambient"] = backlight::ambientPercent();
+  s["backlight"] = backlight::level();
+  int rx, ry, tx, ty;
+  uint32_t age;
+  uint8_t rot;
+  if (gui::touchInfo(rx, ry, tx, ty, age, rot)) {
+    JsonObject t = d["touch"].to<JsonObject>();
+    t["rawX"] = rx;
+    t["rawY"] = ry;
+    t["x"] = tx;
+    t["y"] = ty;
+    t["ageS"] = age / 1000;
+    t["rotation"] = rot * 90;
+  }
+}
+
 void stateJson(JsonObject o) {
   const uint32_t now = millis();
   Controller& c = *ctlPtr;
@@ -549,6 +623,9 @@ void stateJson(JsonObject o) {
   JsonObject d = o["display"].to<JsonObject>();
   d["brightness"] = backlight::level();
   d["ambient"] = backlight::ambientPercent();
+
+  o["showDebug"] = config.showDebug;
+  if (config.showDebug) debugJson(o["debug"].to<JsonObject>(), now);
 }
 
 bool matterEnabled() { return USE_MATTER; }
@@ -897,6 +974,10 @@ void loop() {
   // Room temperature from the chosen sensor (DS18B20 or SHT31).
   float c;
   const bool dsNew = sensor.poll(now, c);
+  if (dsNew) {
+    rawDsC = c;
+    rawDsAt = now;
+  }
   const bool shtNew = humidity::poll(now);
   bool tempNew = false;
   if (config.tempSource == 1) {
