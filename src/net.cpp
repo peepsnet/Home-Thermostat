@@ -12,6 +12,8 @@
 #endif
 
 namespace net {
+void startNtp();
+
 namespace {
 
 constexpr uint32_t ATTEMPT_MS = 15000;           // per network
@@ -21,6 +23,7 @@ constexpr uint32_t RETRY_NO_AP_MS = 30000;
 std::vector<WifiNetwork> nets;
 String hostname = "thermostat";
 String tz;
+String ntpSrv[3];  // kept alive: SNTP keeps pointers to these names
 String apName;
 String apPass = "thermostat";
 
@@ -84,7 +87,7 @@ void onConnected() {
   // powered, so keep the radio awake. (Refused while Bluetooth is active.)
   if (esp_wifi_set_ps(WIFI_PS_NONE) != ESP_OK) Serial.println("[wifi] Could not turn off power save");
   if (!ntpStarted) {
-    configTzTime(tz.c_str(), "pool.ntp.org", "time.nist.gov");
+    startNtp();
     ntpStarted = true;
   }
 #if !USE_MATTER
@@ -98,6 +101,14 @@ void onConnected() {
 }
 
 }  // namespace
+
+void startNtp() {
+  // configTzTime takes up to three servers; nullptr for unused slots.
+  const char* s[3];
+  for (int i = 0; i < 3; i++) s[i] = ntpSrv[i].isEmpty() ? nullptr : ntpSrv[i].c_str();
+  configTzTime(tz.c_str(), s[0] ? s[0] : "pool.ntp.org", s[1], s[2]);
+  Serial.printf("[time] NTP: %s %s %s\r\n", s[0] ? s[0] : "pool.ntp.org", s[1] ? s[1] : "", s[2] ? s[2] : "");
+}
 
 void prepare() {
   // Bring the Arduino Wi-Fi driver (and its default netifs) up in plain STA
@@ -123,6 +134,15 @@ void reconfigure(const AppConfig& cfg) {
   nets = cfg.wifi;
   hostname = cfg.hostname;
   apPass = cfg.apPassword;
+  bool ntpChanged = false;
+  for (int i = 0; i < 3; i++) {
+    if (ntpSrv[i] != cfg.ntp[i]) {
+      if (ntpStarted) esp_sntp_stop();  // SNTP must not read a name while it changes
+      ntpSrv[i] = cfg.ntp[i];
+      ntpChanged = true;
+    }
+  }
+  if (ntpChanged && ntpStarted) startNtp();
   if (tz != cfg.timezone) {
     tz = cfg.timezone;
     if (ntpStarted) {

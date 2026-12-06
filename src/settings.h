@@ -73,6 +73,8 @@ struct AppConfig {
   String apPassword = "thermostat";   // setup hotspot password (>= 8 chars)
   String adminPassword;               // web UI / OTA password, empty = none
   String timezone = "EST5EDT,M3.2.0,M11.1.0";  // POSIX TZ string
+  // Time servers (NTP), tried in order; empty entries are skipped.
+  String ntp[3] = {"pool.ntp.org", "time.nist.gov", ""};
 
   // --- Display ----------------------------------------------------------------
   uint8_t dayBrightness = 80;      // %
