@@ -133,7 +133,6 @@ progress{width:100%}
    <p class="hint">If the wrong type is set, the relays are on when they should be off. Changing it restarts the thermostat.</p></div></div>
  </div>
  <div class="card" data-g="comfort"><h2>Comfort</h2><div class="f">
-  <div><label>Touchscreen rotation</label><select name="rotation"><option value="0">0° (normal)</option><option value="1">90° clockwise</option><option value="2">180° (upside down)</option><option value="3">270° clockwise</option></select></div>
   <div><label>Display units</label><select name="unitsF"><option value="1">°F</option><option value="0">°C</option></select></div>
   <div><label>Minimum gap heat → cool (<span class="u"></span>)</label><input name="deadband" type="number" step="0.5">
    <p class="hint">5 to 10 °F. Auto mode heats below the heat setpoint and cools above the cool setpoint.</p></div>
@@ -160,7 +159,8 @@ progress{width:100%}
   <div><label>Long-run alert after (min, 0 = off)</label><input name="longRunAlertMin" type="number" min="0" max="600" step="10"></div>
   <div><label>Filter reminder after fan hours (0 = off)</label><input name="filterHours" type="number" min="0" max="2000" step="10"></div>
  </div></div>
- <div class="card" data-g="display"><h2>Screen brightness</h2><div class="f">
+ <div class="card" data-g="display"><h2>Screen</h2><div class="f">
+  <div><label>Touchscreen rotation</label><select name="rotation"><option value="0">0° (normal)</option><option value="1">90° clockwise</option><option value="2">180° (upside down)</option><option value="3">270° clockwise</option></select></div>
   <div><label>Day brightness (%)</label><input name="dayBrightness" type="number" min="1" max="100"></div>
   <div><label>Night brightness (%)</label><input name="nightBrightness" type="number" min="1" max="100"></div>
   <div><label>Day starts</label><input name="dayStart" type="time"></div>

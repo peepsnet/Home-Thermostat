@@ -196,6 +196,21 @@ lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font = &lv_
   return l;
 }
 
+// Even left and right margins for the text in a dialog (title, text and buttons).
+void tidyDialog(lv_obj_t* mb) {
+  lv_obj_t* parts[] = {lv_msgbox_get_header(mb), lv_msgbox_get_content(mb), lv_msgbox_get_footer(mb)};
+  for (lv_obj_t* o : parts) {
+    if (!o) continue;
+    lv_obj_set_style_pad_left(o, 14, 0);
+    lv_obj_set_style_pad_right(o, 14, 0);
+  }
+  lv_obj_t* content = lv_msgbox_get_content(mb);
+  if (content) {
+    const uint32_t n = lv_obj_get_child_count(content);
+    for (uint32_t i = 0; i < n; i++) lv_obj_set_width(lv_obj_get_child(content, i), lv_pct(100));
+  }
+}
+
 // Header with a back button and a title, for the secondary screens.
 void backCb(lv_event_t*);
 void header(lv_obj_t* scr, const char* title) {
@@ -610,6 +625,7 @@ void rebootCb(lv_event_t*) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  tidyDialog(mb);
   lv_obj_set_width(mb, scrW - 20);
 }
 
@@ -730,6 +746,7 @@ void updInstallCb(lv_event_t*) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  tidyDialog(mb);
   lv_obj_set_width(mb, scrW - 20);
 }
 
@@ -860,6 +877,7 @@ void deleteNetCb(lv_event_t* e) {
   lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
   lv_obj_add_event_cb(
       no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  tidyDialog(mb);
   lv_obj_set_width(mb, scrW - 20);
 }
 
@@ -944,6 +962,8 @@ void passReadyCb(lv_event_t*) {
     lv_msgbox_add_title(mb, "Not saved");
     lv_msgbox_add_text(mb, err.c_str());
     lv_msgbox_add_close_button(mb);
+    tidyDialog(mb);
+    lv_obj_set_width(mb, scrW - 20);
     return;
   }
   app::configChanged();  // the Wi-Fi manager starts over with the new list
