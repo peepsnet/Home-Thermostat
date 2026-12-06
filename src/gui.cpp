@@ -393,24 +393,24 @@ void buildHome() {
   // Setup hotspot up: a router (box with two antennas) with a Wi-Fi signal above it.
   lRouter = lv_obj_create(icons);
   lv_obj_remove_style_all(lRouter);
-  lv_obj_set_size(lRouter, 24, 22);
+  lv_obj_set_size(lRouter, 18, 15);
   lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_SCROLLABLE);
-  lRouterSig = label(lRouter, LV_SYMBOL_WIFI, &lv_font_montserrat_12, C_WARN);
-  lv_obj_align(lRouterSig, LV_ALIGN_TOP_MID, 0, -1);
+  lRouterSig = label(lRouter, LV_SYMBOL_WIFI, &lv_font_montserrat_12, C_OK);
+  lv_obj_align(lRouterSig, LV_ALIGN_TOP_MID, 0, -3);
   lRouterBase = lv_obj_create(lRouter);
   lv_obj_remove_style_all(lRouterBase);
-  lv_obj_set_size(lRouterBase, 24, 7);
+  lv_obj_set_size(lRouterBase, 18, 5);
   lv_obj_align(lRouterBase, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_set_style_bg_opa(lRouterBase, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(lRouterBase, lv_color_hex(C_WARN), 0);
+  lv_obj_set_style_bg_color(lRouterBase, lv_color_hex(C_OK), 0);
   lv_obj_set_style_radius(lRouterBase, 2, 0);
   for (int i = 0; i < 2; i++) {  // antennas
     lv_obj_t* a = lv_obj_create(lRouter);
     lv_obj_remove_style_all(a);
-    lv_obj_set_size(a, 2, 5);
-    lv_obj_align(a, LV_ALIGN_BOTTOM_LEFT, i ? 18 : 3, -7);
+    lv_obj_set_size(a, 2, 3);
+    lv_obj_align(a, LV_ALIGN_BOTTOM_LEFT, i ? 13 : 3, -5);
     lv_obj_set_style_bg_opa(a, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(a, lv_color_hex(C_WARN), 0);
+    lv_obj_set_style_bg_color(a, lv_color_hex(C_OK), 0);
   }
   lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
   lMatterIco = label(icons, "M", &lv_font_montserrat_14, C_DIM);  // Matter
@@ -554,7 +554,7 @@ void refreshHome() {
     else lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
     if (hotspot) lv_obj_add_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_remove_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : C_BAD), 0);
+    lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : C_DIM), 0);
   }
   if (updater::available()) lv_obj_remove_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
