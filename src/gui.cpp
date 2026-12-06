@@ -17,12 +17,15 @@
 
 #include "app.h"
 #include "backlight.h"
+#include "board.h"
 #include "board_display.h"
 #include "config.h"
 #include "net.h"
 #include "schedule.h"
 #include "settings.h"
+#include "mqtt.h"
 #include "stats.h"
+#include "updater.h"
 #include "version.h"
 
 using thermo::Mode;
@@ -222,6 +225,9 @@ lv_obj_t* row(lv_obj_t* parent, const char* text, int h = 40) {
 // Screens
 lv_obj_t* scrHome = nullptr;
 lv_obj_t* scrSettings = nullptr;
+lv_obj_t* scrSched = nullptr;
+lv_obj_t* scrDisplay = nullptr;
+lv_obj_t* scrSystem = nullptr;
 lv_obj_t* scrWifi = nullptr;
 lv_obj_t* scrMatter = nullptr;
 lv_obj_t* scrScan = nullptr;
@@ -230,7 +236,7 @@ lv_obj_t* scrPass = nullptr;
 void show(lv_obj_t* s) { lv_screen_load(s); }
 
 // --- Home -------------------------------------------------------------------
-lv_obj_t *lTime, *lWifi, *lTemp, *lUnit, *lHum, *lAction, *lHeatVal, *lCoolVal, *cardHeat, *cardCool;
+lv_obj_t *lTime, *lWifi, *lUpd, *lMatterIco, *lHa, *lTemp, *lUnit, *lHum, *lAction, *lHeatVal, *lCoolVal, *cardHeat, *cardCool;
 lv_obj_t *modeBm, *btnFan, *lFan, *btnAway, *lAway;
 float pendHeat = NAN, pendCool = NAN;
 uint32_t lastTap = 0;
@@ -291,6 +297,7 @@ void modeCb(lv_event_t* e) {
 void fanCb(lv_event_t*) { app::setFanAlwaysOn(!app::ctl().fanAlwaysOn()); }
 void awayCb(lv_event_t*) { schedule::setAway(!schedule::away()); }
 void openSettingsCb(lv_event_t*);
+void openSystemCb(lv_event_t*);
 
 lv_obj_t* setpointCard(lv_obj_t* scr, int x, const char* title, uint32_t color, intptr_t base, lv_obj_t** val) {
   lv_obj_t* c = card(scr, x, 136, 114, 92);
@@ -313,8 +320,22 @@ void buildHome() {
   scrHome = newScreen();
   lTime = label(scrHome, "", &lv_font_montserrat_14, C_DIM);
   lv_obj_set_pos(lTime, 8, 6);
-  lWifi = label(scrHome, LV_SYMBOL_WIFI, &lv_font_montserrat_14, C_DIM);
-  lv_obj_align(lWifi, LV_ALIGN_TOP_RIGHT, -8, 6);
+  // Status icons, top right: [update] [Wi-Fi] [Matter] [Home Assistant]
+  lv_obj_t* icons = lv_obj_create(scrHome);
+  lv_obj_remove_style_all(icons);
+  lv_obj_set_size(icons, LV_SIZE_CONTENT, 22);
+  lv_obj_align(icons, LV_ALIGN_TOP_RIGHT, -6, 4);
+  lv_obj_set_flex_flow(icons, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(icons, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(icons, 10, 0);
+  lv_obj_remove_flag(icons, LV_OBJ_FLAG_SCROLLABLE);
+  lUpd = label(icons, LV_SYMBOL_DOWNLOAD, &lv_font_montserrat_14, C_WARN);
+  lv_obj_add_flag(lUpd, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_ext_click_area(lUpd, 12);
+  lv_obj_add_event_cb(lUpd, openSystemCb, LV_EVENT_CLICKED, nullptr);
+  lWifi = label(icons, LV_SYMBOL_WIFI, &lv_font_montserrat_14, C_DIM);
+  lMatterIco = label(icons, "M", &lv_font_montserrat_14, C_DIM);  // Matter
+  lHa = label(icons, LV_SYMBOL_HOME, &lv_font_montserrat_14, C_DIM);  // Home Assistant (MQTT)
 
   lTemp = label(scrHome, "--", &lv_font_montserrat_48);
   lv_obj_align(lTemp, LV_ALIGN_TOP_MID, -8, 26);
@@ -421,6 +442,18 @@ void refreshHome() {
     setText(lTime, "");
   }
   lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : net::apActive() ? C_WARN : C_BAD), 0);
+  if (updater::available()) lv_obj_remove_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
+  // Matter: green when paired, dim when not.
+  if (app::matterEnabled()) lv_obj_set_style_text_color(lMatterIco, lv_color_hex(app::matterCommissioned() ? C_OK : C_DIM), 0);
+  else lv_obj_add_flag(lMatterIco, LV_OBJ_FLAG_HIDDEN);
+  // Home Assistant over MQTT: hidden when MQTT is off, green/red for connected.
+  if (app::cfg().mqttEnabled) {
+    lv_obj_remove_flag(lHa, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_text_color(lHa, lv_color_hex(mqtt::connected() ? C_OK : C_BAD), 0);
+  } else {
+    lv_obj_add_flag(lHa, LV_OBJ_FLAG_HIDDEN);
+  }
 
   // Temperature
   if (c.hasReading() && !c.sensorFault()) {
@@ -478,6 +511,7 @@ void refreshHome() {
 
 // --- Settings -----------------------------------------------------------------
 lv_obj_t *swSched, *holdBm, *swUnits, *slDay, *slNight, *lDayVal, *lNightVal, *lInfo, *lMatterBtn;
+lv_obj_t *lMenuIp, *lSchedLine, *lUpdStatus, *btnUpdCheck, *btnUpdInstall;
 
 const char* holdMap[] = {"Follow", "Next", "Perm", ""};
 
@@ -533,12 +567,40 @@ lv_obj_t* brightRow(lv_obj_t* col, const char* text, lv_obj_t** slider, lv_obj_t
   return r;
 }
 
+void openSchedCb(lv_event_t*);
+void openDisplayCb(lv_event_t*);
+
+lv_obj_t* menuButton(lv_obj_t* col, const char* text, lv_event_cb_t cb) {
+  lv_obj_t* b = button(col, text, cb);
+  lv_obj_set_size(b, lv_pct(100), 44);
+  lv_obj_t* l = lv_obj_get_child(b, 0);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 4, 0);
+  lv_obj_t* arrow = label(b, LV_SYMBOL_RIGHT, &lv_font_montserrat_14, C_DIM);
+  lv_obj_align(arrow, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_set_style_bg_color(b, lv_color_hex(C_CARD), 0);
+  return b;
+}
+
+// Settings menu: one button per section, like the web page's sections.
 void buildSettings() {
   scrSettings = newScreen();
   header(scrSettings, "Settings");
   lv_obj_t* col = column(scrSettings);
+  menuButton(col, LV_SYMBOL_LIST "  Schedule & hold", openSchedCb);
+  menuButton(col, LV_SYMBOL_IMAGE "  Display", openDisplayCb);
+  menuButton(col, LV_SYMBOL_WIFI "  Wi-Fi networks", openWifiCb);
+  if (app::matterEnabled()) menuButton(col, LV_SYMBOL_SHUFFLE "  Matter pairing", openMatterCb);
+  menuButton(col, LV_SYMBOL_SETTINGS "  System & updates", openSystemCb);
+  lv_obj_t* hint = label(col, "More settings on the web page:", &lv_font_montserrat_12, C_DIM);
+  lv_obj_set_width(hint, lv_pct(100));
+  lMenuIp = label(col, "", &lv_font_montserrat_14, C_TEXT);
+}
 
-  lv_obj_t* r = row(col, "Schedule");
+void buildSched() {
+  scrSched = newScreen();
+  header(scrSched, "Schedule");
+  lv_obj_t* col = column(scrSched);
+  lv_obj_t* r = row(col, "Follow the schedule");
   swSched = lv_switch_create(r);
   lv_obj_align(swSched, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(swSched, schedCb, LV_EVENT_VALUE_CHANGED, nullptr);
@@ -555,27 +617,73 @@ void buildSettings() {
   lv_obj_set_style_bg_opa(holdBm, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(holdBm, 0, 0);
   lv_obj_add_event_cb(holdBm, holdCb, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_t* h = label(col, "Follow: schedule runs.  Next: your change lasts until the next period.  Perm: keeps your setpoints.",
+                      &lv_font_montserrat_12, C_DIM);
+  lv_obj_set_width(h, lv_pct(100));
+  lv_label_set_long_mode(h, LV_LABEL_LONG_WRAP);
+  lSchedLine = label(col, "", &lv_font_montserrat_14, C_TEXT);
+  lv_obj_set_width(lSchedLine, lv_pct(100));
+  lv_label_set_long_mode(lSchedLine, LV_LABEL_LONG_WRAP);
+}
 
-  r = row(col, "Show °F (off = °C)");
+void buildDisplay() {
+  scrDisplay = newScreen();
+  header(scrDisplay, "Display");
+  lv_obj_t* col = column(scrDisplay);
+  lv_obj_t* r = row(col, "Show °F (off = °C)");
   swUnits = lv_switch_create(r);
   lv_obj_align(swUnits, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(swUnits, unitsCb, LV_EVENT_VALUE_CHANGED, nullptr);
-
   brightRow(col, "Day brightness", &slDay, &lDayVal);
   brightRow(col, "Night brightness", &slNight, &lNightVal);
+  lv_obj_t* h = label(col, "Day and night start times are set on the web page.", &lv_font_montserrat_12, C_DIM);
+  lv_obj_set_width(h, lv_pct(100));
+  lv_label_set_long_mode(h, LV_LABEL_LONG_WRAP);
+}
 
-  lv_obj_t* b = button(col, LV_SYMBOL_WIFI "  Wi-Fi networks", openWifiCb);
-  lv_obj_set_size(b, lv_pct(100), 40);
-  if (app::matterEnabled()) {
-    b = button(col, "Matter pairing", openMatterCb);
-    lv_obj_set_size(b, lv_pct(100), 40);
-  }
+// System: version, network, firmware update (check + install), restart.
+void updCheckCb(lv_event_t*) { updater::requestCheck(); }
+void updInstallCb(lv_event_t*) {
+  lv_obj_t* mb = lv_msgbox_create(nullptr);
+  lv_msgbox_add_title(mb, "Install update?");
+  lv_msgbox_add_text(mb, ("Version " + updater::latestVersion() +
+                          " downloads and installs. Heating and cooling stop until it restarts, about a minute.")
+                             .c_str());
+  lv_obj_t* yes = lv_msgbox_add_footer_button(mb, "Install");
+  lv_obj_add_event_cb(
+      yes,
+      [](lv_event_t* ev) {
+        updater::requestInstall();
+        lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev));
+      },
+      LV_EVENT_CLICKED, mb);
+  lv_obj_t* no = lv_msgbox_add_footer_button(mb, "Cancel");
+  lv_obj_add_event_cb(
+      no, [](lv_event_t* ev) { lv_msgbox_close((lv_obj_t*)lv_event_get_user_data(ev)); }, LV_EVENT_CLICKED, mb);
+  lv_obj_set_width(mb, DISP_W - 20);
+}
+
+void buildSystem() {
+  scrSystem = newScreen();
+  header(scrSystem, "System");
+  lv_obj_t* col = column(scrSystem);
+  lv_obj_t* t = label(col, "Firmware update", &lv_font_montserrat_16, C_TEXT);
+  (void)t;
+  lUpdStatus = label(col, "", &lv_font_montserrat_14, C_DIM);
+  lv_obj_set_width(lUpdStatus, lv_pct(100));
+  lv_label_set_long_mode(lUpdStatus, LV_LABEL_LONG_WRAP);
+  btnUpdCheck = button(col, LV_SYMBOL_REFRESH "  Check for update", updCheckCb);
+  lv_obj_set_size(btnUpdCheck, lv_pct(100), 40);
+  btnUpdInstall = button(col, LV_SYMBOL_DOWNLOAD "  Install update", updInstallCb);
+  lv_obj_set_size(btnUpdInstall, lv_pct(100), 40);
+  lv_obj_set_style_bg_color(btnUpdInstall, lv_color_hex(C_OK), 0);
+  lv_obj_add_flag(btnUpdInstall, LV_OBJ_FLAG_HIDDEN);
 
   lInfo = label(col, "", &lv_font_montserrat_12, C_DIM);
   lv_obj_set_width(lInfo, lv_pct(100));
   lv_label_set_long_mode(lInfo, LV_LABEL_LONG_WRAP);
 
-  b = button(col, LV_SYMBOL_REFRESH "  Restart", rebootCb);
+  lv_obj_t* b = button(col, LV_SYMBOL_POWER "  Restart", rebootCb);
   lv_obj_set_size(b, lv_pct(100), 40);
   lv_obj_set_style_bg_color(b, lv_color_hex(0x5A2A2A), 0);
 }
@@ -588,27 +696,65 @@ void refreshSettings() {
       else lv_obj_remove_state(sw, LV_STATE_CHECKED);
     }
   };
-  setSw(swSched, cfg.scheduleEnabled);
-  setSw(swUnits, cfg.unitsF);
-  const uint32_t h = (uint32_t)schedule::hold();
-  if (!lv_buttonmatrix_has_button_ctrl(holdBm, h, LV_BUTTONMATRIX_CTRL_CHECKED))
-    lv_buttonmatrix_set_button_ctrl(holdBm, h, LV_BUTTONMATRIX_CTRL_CHECKED);
-  // Don't fight a finger that is dragging a slider.
-  if (!lv_obj_has_state(slDay, LV_STATE_PRESSED)) {
-    lv_slider_set_value(slDay, cfg.dayBrightness, LV_ANIM_OFF);
-    setText(lDayVal, String(cfg.dayBrightness) + "%");
+  lv_obj_t* s = lv_screen_active();
+  if (s == scrSettings) {
+    setText(lMenuIp, net::connected() ? "http://" + net::ip() : net::apActive() ? "Hotspot " + net::apSsid() + ", http://192.168.4.1" : String("(Wi-Fi not connected)"));
+  } else if (s == scrSched) {
+    setSw(swSched, cfg.scheduleEnabled);
+    const uint32_t h = (uint32_t)schedule::hold();
+    if (!lv_buttonmatrix_has_button_ctrl(holdBm, h, LV_BUTTONMATRIX_CTRL_CHECKED))
+      lv_buttonmatrix_set_button_ctrl(holdBm, h, LV_BUTTONMATRIX_CTRL_CHECKED);
+    JsonDocument d;
+    schedule::stateJson(d.to<JsonObject>());
+    String line;
+    if (!cfg.scheduleEnabled) line = "Schedule is off. Periods are set on the web page.";
+    else if (!net::timeValid()) line = "Waiting for the clock (needs Wi-Fi).";
+    else {
+      if (d["period"].is<const char*>()) line = String("Now: ") + (d["period"] | "") + "\n";
+      if (d["next"].is<const char*>()) {
+        const int m = d["nextStartMin"] | 0;
+        char b[48];
+        snprintf(b, sizeof b, "Next: %s at %d:%02d%s", (const char*)(d["next"] | ""), m / 60, m % 60,
+                 (d["nextTomorrow"] | false) ? " tomorrow" : "");
+        line += b;
+      }
+      if (d["away"] | false) line += "\nAway is on.";
+    }
+    setText(lSchedLine, line);
+  } else if (s == scrDisplay) {
+    setSw(swUnits, cfg.unitsF);
+    // Don't fight a finger that is dragging a slider.
+    if (!lv_obj_has_state(slDay, LV_STATE_PRESSED)) {
+      lv_slider_set_value(slDay, cfg.dayBrightness, LV_ANIM_OFF);
+      setText(lDayVal, String(cfg.dayBrightness) + "%");
+    }
+    if (!lv_obj_has_state(slNight, LV_STATE_PRESSED)) {
+      lv_slider_set_value(slNight, cfg.nightBrightness, LV_ANIM_OFF);
+      setText(lNightVal, String(cfg.nightBrightness) + "%");
+    }
+  } else if (s == scrSystem) {
+    const bool busy = updater::isBusy();
+    String st = String("Installed: ") + FW_VERSION + "\n" + updater::statusText();
+    setText(lUpdStatus, st);
+    if (updater::available() && !busy) {
+      lv_obj_remove_flag(btnUpdInstall, LV_OBJ_FLAG_HIDDEN);
+      setText(lv_obj_get_child(btnUpdInstall, 0), String(LV_SYMBOL_DOWNLOAD "  Install ") + updater::latestVersion());
+    } else {
+      lv_obj_add_flag(btnUpdInstall, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (busy) lv_obj_add_state(btnUpdCheck, LV_STATE_DISABLED);
+    else lv_obj_remove_state(btnUpdCheck, LV_STATE_DISABLED);
+
+    String info = String("Board: ") + board::get().name + "\n";
+    if (net::connected()) info += "Wi-Fi " + net::ssid() + "  " + net::ip() + "\n";
+    else if (net::apActive()) info += "Setup hotspot " + net::apSsid() + "  192.168.4.1\n";
+    else info += "Wi-Fi not connected\n";
+    info += "Name " + cfg.hostname;
+    if (app::matterEnabled()) info += app::matterCommissioned() ? "\nMatter: paired" : "\nMatter: not paired";
+    if (cfg.mqttEnabled) info += mqtt::connected() ? "\nHome Assistant (MQTT): connected" : "\nHome Assistant (MQTT): not connected";
+    info += String("\nBuild ") + FW_COMMIT;
+    setText(lInfo, info);
   }
-  if (!lv_obj_has_state(slNight, LV_STATE_PRESSED)) {
-    lv_slider_set_value(slNight, cfg.nightBrightness, LV_ANIM_OFF);
-    setText(lNightVal, String(cfg.nightBrightness) + "%");
-  }
-  String info = String("Version ") + FW_VERSION + " (" + FW_VARIANT + ")\n";
-  if (net::connected()) info += "Wi-Fi " + net::ssid() + "  " + net::ip() + "\n";
-  else if (net::apActive()) info += "Setup hotspot " + net::apSsid() + "  192.168.4.1\n";
-  else info += "Wi-Fi not connected\n";
-  info += "Name " + cfg.hostname;
-  if (app::matterEnabled()) info += app::matterCommissioned() ? "   Matter paired" : "   Matter not paired";
-  setText(lInfo, info);
 }
 
 // --- Wi-Fi ----------------------------------------------------------------------
@@ -798,16 +944,28 @@ void refreshMatter() {
 }
 
 // --- Navigation -----------------------------------------------------------------
+void refreshSettingsFor(lv_obj_t* scr);
 void backCb(lv_event_t*) {
   lv_obj_t* s = lv_screen_active();
   if (s == scrScan || s == scrPass) show(scrWifi);
-  else if (s == scrWifi || s == scrMatter) show(scrSettings);
+  else if (s == scrWifi || s == scrMatter || s == scrSched || s == scrDisplay || s == scrSystem) {
+    refreshSettingsFor(scrSettings);
+  }
   else show(scrHome);
+}
+void refreshSettingsFor(lv_obj_t* scr) {
+  show(scr);
+  refreshSettings();
 }
 void openSettingsCb(lv_event_t*) {
   commitSetpoints();
-  refreshSettings();
-  show(scrSettings);
+  refreshSettingsFor(scrSettings);
+}
+void openSchedCb(lv_event_t*) { refreshSettingsFor(scrSched); }
+void openDisplayCb(lv_event_t*) { refreshSettingsFor(scrDisplay); }
+void openSystemCb(lv_event_t*) {
+  commitSetpoints();
+  refreshSettingsFor(scrSystem);
 }
 void openWifiCb(lv_event_t*) {
   rebuildWifiList();
@@ -844,6 +1002,9 @@ void begin() {
 
   buildHome();
   buildSettings();
+  buildSched();
+  buildDisplay();
+  buildSystem();
   buildWifi();
   buildScan();
   buildPass();
@@ -863,7 +1024,7 @@ void loop(uint32_t now) {
     lastRefresh = now;
     lv_obj_t* s = lv_screen_active();
     if (s == scrHome) refreshHome();
-    else if (s == scrSettings) refreshSettings();
+    else if (s == scrSettings || s == scrSched || s == scrDisplay || s == scrSystem) refreshSettings();
     else if (s == scrMatter) refreshMatter();
     // Forgotten on another screen: go home (except while typing a password).
     if (s != scrHome && s != scrPass && now - lastTouch > IDLE_HOME_MS) show(scrHome);
