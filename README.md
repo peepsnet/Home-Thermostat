@@ -101,12 +101,19 @@ starting at 0.0.1). `scripts/version.py` stamps it and the git commit into the
 firmware; it shows in the web UI (System tab), the serial `version` command,
 and the web flasher.
 
-To release: **Actions → release → Run workflow** and pick `patch`, `minor` or
-`major` (`none` releases the current VERSION as is, for the first 0.0.1). The
-workflow bumps VERSION, runs the tests, builds both variants, commits and tags
-`vX.Y.Z`, publishes a GitHub release with `-full.bin` (first install) and
-`-ota.bin` (web UI update) files for each variant, and then runs the **pages**
-workflow to update the web flasher.
+To check a branch: **Actions → build → Run workflow**, pick the branch, leave
+*Publish a release* on `none`. It runs the tests and compiles the firmware.
+
+To release: run **build** on `main` and pick `patch`, `minor` or `major` for
+*Publish a release*. It bumps VERSION, runs the tests and builds, then calls
+`release.yml`, which commits and tags `vX.Y.Z` and publishes a GitHub release
+with the `-full.bin` (first install) and `-ota.bin` (web UI update) files, and
+finally starts the **pages** workflow to update the web flasher.
+
+**release** can also be run on its own (on `main`). It publishes the firmware
+from the latest successful **build** run on main (or a run id you give) without
+rebuilding, and stops if that build isn't main's current commit or its version
+is already released. Use it to retry a release whose publish step failed.
 
 One-time setup: in the repo's **Settings → Pages**, set **Source** to
 **GitHub Actions**.

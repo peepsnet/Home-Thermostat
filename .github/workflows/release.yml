@@ -1,17 +1,26 @@
 name: release
 
-# Manual: Actions tab -> release -> Run workflow -> pick patch / minor / major
-# ("none" releases the version already in VERSION, used for the very first release, 0.0.1).
-# Bumps VERSION, runs the tests, builds both firmware variants, commits and tags it, publishes a GitHub release with the firmware files,
-# and then starts the "pages" workflow to update the web flasher.
+# Release-only steps. It never builds or tests anything: it publishes the firmware that a build run already made.
+#
+#   * Normally build.yml calls it (build > "Publish a release" = patch/minor/major), in the same run.
+#   * It can also be run on its own: Actions > release > Run workflow on main. It then takes the "firmware" artifact
+#     of the latest successful build run on main (or the run id you give) and publishes that. It refuses to run if
+#     that build is not of main's current commit, or if its version was already released. The version is stamped in
+#     at build time, so to release a new number run build with patch/minor/major instead.
+# Either way it commits VERSION, tags vX.Y.Z, publishes the GitHub release, and then starts pages.yml.
 on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version that build.yml stamped into the firmware (already bumped there)
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
-      bump:
-        description: Version bump
-        type: choice
-        options: [patch, minor, major, none]
-        default: patch
+      run_id:
+        description: Build run to publish (blank = latest successful build on main)
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -25,30 +34,58 @@ jobs:
     steps:
       - name: Only release from main
         run: |
-          [ "${GITHUB_REF}" = "refs/heads/main" ] || { echo "Run this workflow on main"; exit 1; }
+          [ "${GITHUB_REF}" = "refs/heads/main" ] || { echo "Run this workflow on main."; exit 1; }
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.platformio
-            .pio/libdeps
-          key: pio-${{ hashFiles('platformio.ini') }}
-      - run: pip install platformio
 
-      - name: Bump version
-        id: ver
+      # Called from build.yml: the artifact is in this same run.
+      - uses: actions/download-artifact@v4
+        if: inputs.version != ''
+        with:
+          name: firmware
+          path: dist
+
+      # Run on its own: find the build to publish, check it is main's current commit, and download its artifact.
+      - name: Find the build to publish
+        id: find
+        if: inputs.version == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          v="$(python scripts/bump_version.py '${{ inputs.bump }}')"
+          run="${{ inputs.run_id }}"
+          if [ -z "$run" ]; then
+            run="$(gh run list --workflow build.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')"
+            [ -n "$run" ] || { echo "No successful build run on main found. Run the build workflow on main first."; exit 1; }
+          fi
+          sha="$(gh run view "$run" --json headSha,conclusion,headBranch -q '.headSha')"
+          concl="$(gh run view "$run" --json conclusion -q '.conclusion')"
+          [ "$concl" = "success" ] || { echo "Build run $run did not succeed ($concl)."; exit 1; }
+          if [ "$sha" != "$(git rev-parse HEAD)" ]; then
+            echo "Build run $run was built from ${sha:0:7}, but main is now at $(git rev-parse --short HEAD). Run the build workflow on main again."; exit 1
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: inputs.version == ''
+        with:
+          name: firmware
+          path: dist
+          run-id: ${{ steps.find.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Work out the version
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ inputs.version }}"
+          if [ -z "$v" ]; then
+            f="$(ls dist/HomeThermostat-thermostat-v*-ota.bin 2>/dev/null | head -n1)"
+            [ -n "$f" ] || { echo "The build artifact has no firmware files."; exit 1; }
+            v="${f##*-thermostat-v}"; v="${v%-ota.bin}"
+          fi
           if git ls-remote --exit-code --tags origin "v$v" >/dev/null; then
-            echo "Tag v$v already exists. Pick patch, minor or major."; exit 1
+            echo "v$v is already released. Run the build workflow with patch, minor or major to make a new version."; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-
-      - run: pio test -e native
-      - run: pio run -e esp32s3
 
       # Thermostats on 0.1.x look for their old variant's update file; give
       # them the one firmware under those names so they can update to it.
@@ -61,12 +98,14 @@ jobs:
 
       - name: Commit and tag
         run: |
+          v="${{ steps.ver.outputs.version }}"
+          echo "$v" > VERSION
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add VERSION
-          git diff --cached --quiet || git commit -m "Release v${{ steps.ver.outputs.version }}"
-          git tag "v${{ steps.ver.outputs.version }}"
-          git push origin HEAD:main "v${{ steps.ver.outputs.version }}"
+          git diff --cached --quiet || git commit -m "Release v$v"
+          git tag "v$v"
+          git push origin HEAD:main "v$v"
 
       - name: Publish release
         env:
