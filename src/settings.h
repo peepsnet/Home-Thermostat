@@ -47,6 +47,7 @@ struct AppConfig {
   uint16_t minOnS = 180;       // compressor minimum run time
   uint16_t fanOverrunS = 60;   // blower run-on after a call ends
   bool unitsF = true;          // display units
+  uint8_t rotation = 0;        // touchscreen rotation, quarter turns clockwise (0-3)
   bool freezeProtect = true;   // heat below freezeC in any mode
   float freezeC = F2C(45);
   uint16_t longRunAlertMin = 120;  // alert if one call runs this long, 0 = off
