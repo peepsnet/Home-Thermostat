@@ -275,6 +275,7 @@ void loop(uint32_t now) {
 
 bool connected() { return WiFi.status() == WL_CONNECTED; }
 bool apActive() { return ap; }
+int apClients() { return ap ? (int)WiFi.softAPgetStationNum() : 0; }
 bool apExpiredNow() { return apExpired; }
 bool wifiSwitchedOff() { return wifiOff; }
 String apSsid() { return apName; }

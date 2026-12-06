@@ -712,6 +712,8 @@ void buildSettings() {
   lv_obj_t* hint = label(col, "More settings on the web page:", &lv_font_montserrat_12, C_DIM);
   lv_obj_set_width(hint, lv_pct(100));
   lMenuIp = label(col, "", &lv_font_montserrat_14, C_TEXT);
+  lv_obj_set_width(lMenuIp, lv_pct(100));
+  lv_label_set_long_mode(lMenuIp, LV_LABEL_LONG_WRAP);
 }
 
 void buildSched() {
@@ -826,7 +828,7 @@ void refreshSettings() {
   };
   lv_obj_t* s = lv_screen_active();
   if (s == scrSettings) {
-    setText(lMenuIp, net::connected() ? "http://" + net::ip() : net::apActive() ? "Hotspot " + net::apSsid() + ", http://192.168.4.1" : String("(Wi-Fi not connected)"));
+    setText(lMenuIp, net::connected() ? "http://" + net::ip() : net::apActive() ? "Hotspot " + net::apSsid() + ", http://192.168.4.1\nClients connected: " + String(net::apClients()) : String("(Wi-Fi not connected)"));
   } else if (s == scrSched) {
     setSw(swSched, cfg.scheduleEnabled);
     const uint32_t h = (uint32_t)schedule::hold();
