@@ -1088,7 +1088,7 @@ void loop() {
   // Each step is timed; anything that holds the loop for more than half a
   // second is logged so a slow step shows up in the serial log by name.
   timed("net", [&] { net::loop(now); });
-  timed("web", [] { web::loop(); });
+  if (config.webOn && config.wifiOn) timed("web", [] { web::loop(); });
   timed("mqtt", [&] { mqtt::loop(now); });
   if (config.improvOn) timed("improv", [&] { improv::loop(now); });
   timed("update", [&] { updater::loop(now, config.updateCheck, net::connected()); });

@@ -51,6 +51,7 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["mdnsOn"] = c.mdnsOn;
   o["ntpOn"] = c.ntpOn;
   o["improvOn"] = c.improvOn;
+  o["requirePw"] = c.requirePw;
 
   o["hostname"] = c.hostname;
   JsonArray w = o["wifi"].to<JsonArray>();
@@ -201,6 +202,7 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.b("mdnsOn", n.mdnsOn);
   c.b("ntpOn", n.ntpOn);
   c.b("improvOn", n.improvOn);
+  c.b("requirePw", n.requirePw);
 
   if (c.has("hostname")) {
     String h = in["hostname"].as<String>();
@@ -226,6 +228,7 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   }
   c.s("apPassword", n.apPassword, 8, 63);
   c.s("adminPassword", n.adminPassword, 0, 63);
+  if (c.ok && n.requirePw && n.adminPassword.isEmpty()) c.fail("requirePw", "set a web page password first");
   c.s("timezone", n.timezone, 3, 63);
   if (in["ntp"].is<JsonArrayConst>()) {
     String srv[3];

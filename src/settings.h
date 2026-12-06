@@ -80,6 +80,7 @@ struct AppConfig {
   bool mdnsOn = true;     // boot: the thermostat.local name
   bool ntpOn = true;      // boot: clock sync
   bool improvOn = true;   // boot: Wi-Fi setup over the USB cable
+  bool requirePw = false; // nothing on the web page can be changed without a web page password
   bool showDebug = false;   // show the Debugging tab on the web page
   bool updateCheck = true;  // look for new GitHub releases once a day
 
