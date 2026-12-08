@@ -14,6 +14,7 @@ int ambient = -1;
 float ambientFiltered = -1.0f;
 uint32_t lastUpdate = 0;
 uint32_t wakeUntil = 0;
+uint8_t cap = 0;  // 0 = no cap
 constexpr uint32_t LEDC_FREQ = 5000;
 constexpr uint8_t LEDC_BITS = 10;
 
@@ -63,6 +64,8 @@ void begin() {
   }
 }
 
+void setCap(uint8_t pct) { cap = pct; }
+
 void wake(uint32_t forMs) { wakeUntil = forMs ? millis() + forMs : 0; }
 
 void loop(uint32_t now, const AppConfig& cfg, bool timeValid) {
@@ -84,6 +87,7 @@ void loop(uint32_t now, const AppConfig& cfg, bool timeValid) {
   }
   uint8_t want = target(cfg, timeValid, minute, ambient);
   if (wakeUntil && (int32_t)(wakeUntil - now) > 0) want = 100;
+  if (cap && want > cap) want = cap;
 
   // Fade towards the target (~1.5 s to settle).
   smoothed += (want - smoothed) * 0.25f;

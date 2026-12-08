@@ -75,6 +75,7 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
 
   o["dayBrightness"] = c.dayBrightness;
   o["nightBrightness"] = c.nightBrightness;
+  o["screensaverMin"] = c.screensaverMin;
   o["dayStartMin"] = c.dayStartMin;
   o["nightStartMin"] = c.nightStartMin;
   o["lightSensor"] = c.lightSensor;
@@ -249,6 +250,7 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
 
   c.u("dayBrightness", n.dayBrightness, 1, 100);
   c.u("nightBrightness", n.nightBrightness, 1, 100);
+  c.u("screensaverMin", n.screensaverMin, 0, 240);
   c.u("dayStartMin", n.dayStartMin, 0, 1439);
   c.u("nightStartMin", n.nightStartMin, 0, 1439);
   c.b("lightSensor", n.lightSensor);

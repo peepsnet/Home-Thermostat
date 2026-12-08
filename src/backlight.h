@@ -16,6 +16,9 @@ void loop(uint32_t nowMs, const AppConfig& cfg, bool timeValid);
 // Briefly force full brightness (e.g. on touch); 0 cancels.
 void wake(uint32_t forMs);
 
+// Cap the output at this % (screensaver); 0 removes the cap. A touch wake still wins once the cap is removed.
+void setCap(uint8_t pct);
+
 uint8_t level();          // current output 0-100 %
 int ambientPercent();     // last light sensor reading 0-100, or -1 if none
 

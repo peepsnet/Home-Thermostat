@@ -133,6 +133,9 @@ bool touchRead(int32_t& x, int32_t& y) {
 }
 
 uint32_t lastTouch = 0;
+bool saverOn = false;
+bool swallowTouch = false;  // the touch that woke the screensaver is ignored until the finger lifts
+bool saverWakeReq = false;
 int32_t lastX = 0, lastY = 0;
 
 void touchCb(lv_indev_t*, lv_indev_data_t* data) {
@@ -140,10 +143,17 @@ void touchCb(lv_indev_t*, lv_indev_data_t* data) {
   if (touchRead(x, y)) {
     lastX = x;
     lastY = y;
-    data->state = LV_INDEV_STATE_PRESSED;
-    if (millis() - lastTouch > 1000) backlight::wake(15000);
+    if (saverOn) {
+      saverWakeReq = true;  // gui::loop() leaves the screensaver
+      swallowTouch = true;
+    }
+    if (millis() - lastTouch > 1000) {
+      if (!saverOn) backlight::wake(15000);
+    }
     lastTouch = millis();
+    data->state = swallowTouch ? LV_INDEV_STATE_RELEASED : LV_INDEV_STATE_PRESSED;
   } else {
+    swallowTouch = false;
     data->state = LV_INDEV_STATE_RELEASED;
   }
   data->point.x = lastX;
@@ -269,8 +279,94 @@ lv_obj_t* scrWifi = nullptr;
 lv_obj_t* scrMatter = nullptr;
 lv_obj_t* scrScan = nullptr;
 lv_obj_t* scrPass = nullptr;
+lv_obj_t* scrSaver = nullptr;
+lv_obj_t *saverBox = nullptr, *lSaverT = nullptr, *lSaverH = nullptr;
+int saverX = 0, saverY = 0, saverDx = 1, saverDy = 1;
+constexpr uint32_t C_SAVER = 0x3A424A;  // dim gray on black: low burn-in
+constexpr uint8_t SAVER_BACKLIGHT = 8;  // % cap while the screensaver shows
 
 void show(lv_obj_t* s) { lv_screen_load(s); }
+
+// --- Screensaver ---------------------------------------------------------------
+void buildSaver() {
+  scrSaver = lv_obj_create(nullptr);
+  lv_obj_set_style_bg_color(scrSaver, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(scrSaver, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(scrSaver, 0, 0);
+  lv_obj_set_style_pad_all(scrSaver, 0, 0);
+  lv_obj_remove_flag(scrSaver, LV_OBJ_FLAG_SCROLLABLE);
+  saverBox = lv_obj_create(scrSaver);
+  lv_obj_set_size(saverBox, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_style_bg_opa(saverBox, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(saverBox, 0, 0);
+  lv_obj_set_style_pad_all(saverBox, 2, 0);
+  lv_obj_set_style_pad_row(saverBox, 2, 0);
+  lv_obj_set_flex_flow(saverBox, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(saverBox, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_remove_flag(saverBox, LV_OBJ_FLAG_SCROLLABLE);
+  lSaverT = label(saverBox, "--", &lv_font_montserrat_48, C_SAVER);
+  lSaverH = label(saverBox, "", &lv_font_montserrat_16, C_SAVER);
+}
+
+void saverText() {
+  thermo::Controller& c = app::ctl();
+  String t = "--";
+  if (c.hasReading() && !c.sensorFault()) {
+    char b[12];
+    const float d = toDisp(c.temperature());
+    if (unitsF()) snprintf(b, sizeof b, "%d", (int)lroundf(d));
+    else snprintf(b, sizeof b, "%.1f", roundf(d * 10) / 10);
+    t = String(b) + (unitsF() ? "°F" : "°C");
+  }
+  setText(lSaverT, t);
+  const float rh = app::humidity();
+  setText(lSaverH, isnan(rh) ? String("") : String((int)lroundf(rh)) + "% humidity");
+  lv_obj_update_layout(saverBox);
+}
+
+// Pure position step used by the saver: moves one pixel step and bounces off the edges.
+void saverStep() {
+  lv_obj_update_layout(saverBox);
+  const int w = lv_obj_get_width(saverBox), h = lv_obj_get_height(saverBox);
+  const int maxX = max(0, scrW - w), maxY = max(0, scrH - h);
+  saverX += saverDx * 2;
+  saverY += saverDy;
+  if (saverX <= 0) { saverX = 0; saverDx = 1; }
+  if (saverX >= maxX) { saverX = maxX; saverDx = -1; }
+  if (saverY <= 0) { saverY = 0; saverDy = 1; }
+  if (saverY >= maxY) { saverY = maxY; saverDy = -1; }
+  lv_obj_set_pos(saverBox, saverX, saverY);
+}
+
+void saverStart() {
+  commitSetpoints();
+  lv_obj_clean(lv_layer_top());  // close any open dialog
+  saverText();
+  lv_obj_update_layout(saverBox);
+  const int maxX = max(1, scrW - lv_obj_get_width(saverBox)), maxY = max(1, scrH - lv_obj_get_height(saverBox));
+  saverX = (int)(esp_random() % maxX);
+  saverY = (int)(esp_random() % maxY);
+  saverDx = (esp_random() & 1) ? 1 : -1;
+  saverDy = (esp_random() & 1) ? 1 : -1;
+  lv_obj_set_pos(saverBox, saverX, saverY);
+  saverOn = true;
+  swallowTouch = false;
+  show(scrSaver);
+  backlight::wake(0);
+  backlight::setCap(SAVER_BACKLIGHT);
+  Serial.println("[gui] Screensaver on");
+}
+
+void saverStop() {
+  if (!saverOn) return;
+  saverOn = false;
+  backlight::setCap(0);
+  backlight::wake(15000);
+  lv_indev_reset(nullptr, nullptr);
+  show(scrHome);
+  lastTouch = millis();
+  Serial.println("[gui] Screensaver off");
+}
 
 // --- Home -------------------------------------------------------------------
 lv_obj_t *lRouter, *lRouterSig, *lRouterBase, *lTime, *lWifi, *lUpd, *lMatterIco, *lHa, *lTemp, *lUnit, *lHum, *lAction, *lHeatVal, *lCoolVal, *cardHeat, *cardCool;
@@ -756,6 +852,7 @@ void buildSched() {
   lv_label_set_long_mode(lSchedLine, LV_LABEL_LONG_WRAP);
 }
 
+void refreshSettings();
 void buildDisplay() {
   scrDisplay = newScreen();
   header(scrDisplay, "Display");
@@ -773,6 +870,19 @@ void buildDisplay() {
   lv_obj_align(rb, LV_ALIGN_RIGHT_MID, 6, 0);
   lRotBtn = lv_obj_get_child(rb, 0);
   lv_label_set_text(lRotBtn, (String(appliedRot * 90) + LV_SYMBOL_REFRESH).c_str());
+  r = row(col, "Screensaver");
+  lv_obj_t* sb = button(r, "", [](lv_event_t*) {
+    static const uint16_t opts[] = {0, 1, 2, 5, 10, 15, 30, 60};
+    uint16_t cur = app::cfg().screensaverMin;
+    size_t i = 0;
+    while (i < sizeof opts / sizeof *opts && opts[i] <= cur) i++;  // next larger option, wrapping to Off
+    app::cfg().screensaverMin = opts[i % (sizeof opts / sizeof *opts)];
+    app::configChanged();
+    refreshSettings();
+  });
+  lv_obj_set_size(sb, 84, 32);
+  lv_obj_align(sb, LV_ALIGN_RIGHT_MID, 6, 0);
+  lSaverBtn = lv_obj_get_child(sb, 0);
   brightRow(col, "Day brightness", &slDay, &lDayVal);
   brightRow(col, "Night brightness", &slNight, &lNightVal);
   lv_obj_t* h = label(col, "Day and night start times are set on the web page.", &lv_font_montserrat_12, C_DIM);
@@ -863,6 +973,7 @@ void refreshSettings() {
     setText(lSchedLine, line);
   } else if (s == scrDisplay) {
     setSw(swUnits, cfg.unitsF);
+    setText(lSaverBtn, cfg.screensaverMin ? String(cfg.screensaverMin) + " min" : String("Off"));
     // Don't fight a finger that is dragging a slider.
     if (!lv_obj_has_state(slDay, LV_STATE_PRESSED)) {
       lv_slider_set_value(slDay, cfg.dayBrightness, LV_ANIM_OFF);
@@ -1238,6 +1349,7 @@ void buildAll() {
   buildScan();
   buildPass();
   if (app::matterEnabled()) buildMatter();
+  buildSaver();
 }
 
 // Turn the screen to cfg.rotation (set from the web page or the Display
@@ -1246,12 +1358,16 @@ void buildAll() {
 void applyRotation() {
   const uint8_t r = app::cfg().rotation & 3;
   if (r == appliedRot) return;
+  if (saverOn) {
+    saverOn = false;
+    backlight::setCap(0);
+  }
   commitSetpoints();
   lv_obj_clean(lv_layer_top());  // close any open dialog
   lv_indev_reset(nullptr, nullptr);  // forget whatever the finger was on
   lv_obj_t* tmp = newScreen();
   lv_screen_load(tmp);
-  lv_obj_t** all[] = {&scrHome, &scrSettings, &scrSched, &scrDisplay, &scrSystem, &scrWireless, &scrWifi, &scrMatter, &scrScan, &scrPass};
+  lv_obj_t** all[] = {&scrHome, &scrSettings, &scrSched, &scrDisplay, &scrSystem, &scrWireless, &scrWifi, &scrMatter, &scrScan, &scrPass, &scrSaver};
   for (lv_obj_t** o : all) {
     if (*o) lv_obj_delete(*o);
     *o = nullptr;
@@ -1367,10 +1483,27 @@ void loop(uint32_t now) {
     else if (s == scrMatter) refreshMatter();
     else if (s == scrWireless) refreshWireless();
     // Forgotten on another screen: go home (except while typing a password).
-    if (s != scrHome && s != scrPass && now - lastTouch > IDLE_HOME_MS) show(scrHome);
+    if (s != scrHome && s != scrPass && s != scrSaver && now - lastTouch > IDLE_HOME_MS) show(scrHome);
   }
   pollScan();
   applyRotation();
+  // Screensaver: starts after the idle time, any touch leaves it again.
+  if (saverWakeReq) {
+    saverWakeReq = false;
+    saverStop();
+  } else if (saverOn) {
+    static uint32_t lastMove = 0, lastTxt = 0;
+    if (now - lastMove >= 100) {
+      lastMove = now;
+      saverStep();
+    }
+    if (now - lastTxt >= 2000) {
+      lastTxt = now;
+      saverText();
+    }
+  } else if (app::cfg().screensaverMin && now - lastTouch > (uint32_t)app::cfg().screensaverMin * 60000UL) {
+    saverStart();
+  }
   lv_timer_handler();
 }
 
