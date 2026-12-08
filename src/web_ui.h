@@ -163,6 +163,7 @@ progress{width:100%}
   <div><label>Touchscreen rotation</label><select name="rotation"><option value="0">0° (normal)</option><option value="1">90° clockwise</option><option value="2">180° (upside down)</option><option value="3">270° clockwise</option></select></div>
   <div><label>Day brightness (%)</label><input name="dayBrightness" type="number" min="1" max="100"></div>
   <div><label>Night brightness (%)</label><input name="nightBrightness" type="number" min="1" max="100"></div>
+  <div><label>Screensaver after (min idle, 0 = off)</label><input name="screensaverMin" type="number" min="0" max="240" step="1"></div>
   <div><label>Day starts</label><input name="dayStart" type="time"></div>
   <div><label>Night starts</label><input name="nightStart" type="time"></div>
   <div><label><input type="checkbox" name="lightSensor">Use the light sensor instead</label>
@@ -420,7 +421,7 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
  f.heatEnabled.checked=CFG.heatEnabled;f.fanWithHeat.checked=CFG.fanWithHeat;f.relayActiveLow.value=CFG.relayActiveLow?'1':'0';f.board.value=String(CFG.board||0);f.unitsF.value=uF?'1':'0';f.rotation.value=String(CFG.rotation||0);
  f.deadband.value=d(CFG.deadbandC);f.hysteresis.value=d(CFG.hysteresisC);f.offset.value=d(CFG.sensorOffsetC);
  f.minOffMin.value=CFG.minOffS/60;f.minOnMin.value=CFG.minOnS/60;f.fanOverrunS.value=CFG.fanOverrunS;
- f.dayBrightness.value=CFG.dayBrightness;f.nightBrightness.value=CFG.nightBrightness;
+ f.dayBrightness.value=CFG.dayBrightness;f.nightBrightness.value=CFG.nightBrightness;f.screensaverMin.value=CFG.screensaverMin;
  f.dayStart.value=hm(CFG.dayStartMin);f.nightStart.value=hm(CFG.nightStartMin);
  f.scheduleEnabled.checked=CFG.scheduleEnabled;
  const T=c=>+(uF?c*9/5+32:c).toFixed(1),names=['Wake','Leave','Return','Sleep'];
@@ -453,7 +454,7 @@ $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.valu
  const b={heatEnabled:f.heatEnabled.checked,fanWithHeat:f.fanWithHeat.checked,relayActiveLow:f.relayActiveLow.value==='1',board:+f.board.value,unitsF:uF,rotation:+f.rotation.value,
   deadbandC:c(+f.deadband.value),hysteresisC:c(+f.hysteresis.value),sensorOffsetC:c(+f.offset.value),
   minOffS:Math.round(+f.minOffMin.value*60),minOnS:Math.round(+f.minOnMin.value*60),fanOverrunS:+f.fanOverrunS.value,
-  dayBrightness:+f.dayBrightness.value,nightBrightness:+f.nightBrightness.value,dayStartMin:mh(f.dayStart.value),nightStartMin:mh(f.nightStart.value),
+  dayBrightness:+f.dayBrightness.value,nightBrightness:+f.nightBrightness.value,screensaverMin:+f.screensaverMin.value,dayStartMin:mh(f.dayStart.value),nightStartMin:mh(f.nightStart.value),
   lightSensor:f.lightSensor.checked,lightOffsetPct:+f.lightOffsetPct.value,minBrightness:+f.minBrightness.value,
   timezone:f.tzSel.value==='custom'?f.timezone.value:f.tzSel.value,ntp:[f.ntp0.value,f.ntp1.value,f.ntp2.value],
   mqttEnabled:f.mqttEnabled.checked,mqttHost:f.mqttHost.value,mqttPort:+f.mqttPort.value,mqttUser:f.mqttUser.value,
