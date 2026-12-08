@@ -13,6 +13,7 @@
 
 #include <ArduinoJson.h>
 #include <Wire.h>
+#include <algorithm>
 #include <lvgl.h>
 
 #include "app.h"
@@ -287,6 +288,7 @@ constexpr uint8_t SAVER_BACKLIGHT = 8;  // % cap while the screensaver shows
 
 void show(lv_obj_t* s) { lv_screen_load(s); }
 
+void commitSetpoints();
 // --- Screensaver ---------------------------------------------------------------
 void buildSaver() {
   scrSaver = lv_obj_create(nullptr);
@@ -328,7 +330,7 @@ void saverText() {
 void saverStep() {
   lv_obj_update_layout(saverBox);
   const int w = lv_obj_get_width(saverBox), h = lv_obj_get_height(saverBox);
-  const int maxX = max(0, scrW - w), maxY = max(0, scrH - h);
+  const int maxX = std::max(0, scrW - w), maxY = std::max(0, scrH - h);
   saverX += saverDx * 2;
   saverY += saverDy;
   if (saverX <= 0) { saverX = 0; saverDx = 1; }
@@ -343,7 +345,7 @@ void saverStart() {
   lv_obj_clean(lv_layer_top());  // close any open dialog
   saverText();
   lv_obj_update_layout(saverBox);
-  const int maxX = max(1, scrW - lv_obj_get_width(saverBox)), maxY = max(1, scrH - lv_obj_get_height(saverBox));
+  const int maxX = std::max(1, (int)(scrW - lv_obj_get_width(saverBox))), maxY = std::max(1, (int)(scrH - lv_obj_get_height(saverBox)));
   saverX = (int)(esp_random() % maxX);
   saverY = (int)(esp_random() % maxY);
   saverDx = (esp_random() & 1) ? 1 : -1;
@@ -730,7 +732,7 @@ void refreshHome() {
 }
 
 // --- Settings -----------------------------------------------------------------
-lv_obj_t *lRotBtn;
+lv_obj_t *lRotBtn, *lSaverBtn;
 lv_obj_t *swSched, *holdBm, *swUnits, *slDay, *slNight, *lDayVal, *lNightVal, *lInfo, *lMatterBtn;
 lv_obj_t *lMenuIp, *lSchedLine, *lUpdStatus, *btnUpdCheck, *btnUpdInstall;
 
