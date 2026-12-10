@@ -10,9 +10,9 @@ namespace {
 // board_display.h and platformio.ini.
 const Board TOUCH28 = {"touch28", "PanelLan 2.8\" touchscreen", true,
                        11, 12, 13, -1,  // relays Y G W (no O/B)
-                       10,              // DS18B20
-                       14, 21, 1,       // SHT31 on Wire1
-                       47, -1, false};
+                       -1,              // no DS18B20: IO10 is the light sensor, temperature from the SHT3x
+                       14, 21, 1,       // SHT3x on Wire1
+                       47, 10, false};  // backlight 47, TEMT6000 on IO10 (ADC1 CH9)
 
 const Board DEVKIT = {"devkit", "ESP32-S3 DevKitC-1 (no screen)", false,
                       4, 5, 6, 7,  // relays Y G W O/B
