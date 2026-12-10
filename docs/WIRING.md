@@ -156,17 +156,15 @@ Notes:
   before connecting the SHT3x to 5 V, power it up and measure SDA and SCL
   to GND: they must idle at 3.3 V or less. If its pull-ups go to VIN and
   read about 5 V, the sensor needs a 3.3 V supply instead.
-- The TEMT6000 output follows its supply voltage. On 5 V, put a 10 kOhm /
-  20 kOhm divider between S and GND (middle point to IO10) so the pin never
-  sees more than 3.3 V.
+- The TEMT6000 output follows its supply voltage. On 5 V, put a divider
+  on the signal: 10 kOhm from S to IO10 and 20 kOhm from IO10 to GND, so the
+  pin never sees more than 3.3 V.
 - GPIO 4/5/6 are taken by the on-board RS485 chip, so the relay pins
   differ from the plain DevKitC build.
 - IO10 is the only header pin on ADC1 (ADC2 stops working while Wi-Fi is
   on), so it carries the TEMT6000 and there is no DS18B20 on this board.
   Room temperature always comes from the SHT3x. Tick "Use the light sensor
   instead" in Settings to dim the screen from the room light.
-- GPIO 4/5/6 are taken by the on-board RS485 chip, so the relay pins
-  differ from the plain DevKitC build.
 - Set **Settings > Equipment > Relay type** on the web page before wiring
   the HVAC: "Relay module" for the usual active-low 5 V modules (default),
   "Transistor driver / carrier PCB" for the board in `hardware/`. Until
