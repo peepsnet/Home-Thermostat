@@ -4,100 +4,70 @@
 <title>Thermostat wiring diagram</title>
 <style>:root{color-scheme:light dark}body{margin:0;background:Canvas}
 .s{overflow-x:auto;-webkit-overflow-scrolling:touch}svg{display:block;min-width:640px;width:100%;max-width:900px;height:auto;margin:0 auto}</style>
-</head><body><div class="s"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1010" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" role="img" aria-label="Wiring diagram: PanelLan touchscreen thermostat with carrier PCB, relays Y G W, DS18B20 and SHT31">
-<!-- Keep in sync with docs/WIRING.md, hardware/README.md, src/board.cpp and platformio.ini. Update whenever pins or hardware change. -->
+</head><body><div class="s"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 975" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" role="img" aria-label="Wiring diagram: PanelLan touchscreen thermostat with 5 V converter, relay module, 3.3 V regulator, DS18B20 and SHT31">
+<!-- Keep in sync with docs/WIRING.md, src/board.cpp and platformio.ini. Update whenever pins or hardware change. -->
 <style>
-:root{--bg:#fff;--fg:#1d2330;--mut:#5b6475;--box:#f3f5f9;--line:#c3cad6;--ok:#1f7a4d;--opt:#6b7280;--r:#d1342c;--c:#2f3a4d;--y:#d9a400;--g:#2e9e4f;--w:#8e97a6;--pcb:#e9f3ee}
-@media (prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e8ebf2;--mut:#9aa3b5;--box:#1c212b;--line:#3a4252;--ok:#4fcf8c;--opt:#9aa3b5;--r:#ff6b60;--c:#aab4c8;--y:#f2c230;--g:#5fd17f;--w:#c4cad6;--pcb:#17261f}}
+:root{--bg:#fff;--fg:#1d2330;--mut:#5b6475;--box:#f3f5f9;--line:#c3cad6;--ok:#1f7a4d;--opt:#6b7280;--r:#d1342c;--c:#2f3a4d;--y:#d9a400;--g:#2e9e4f;--w:#8e97a6}
+@media (prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e8ebf2;--mut:#9aa3b5;--box:#1c212b;--line:#3a4252;--ok:#4fcf8c;--opt:#9aa3b5;--r:#ff6b60;--c:#aab4c8;--y:#f2c230;--g:#5fd17f;--w:#c4cad6}}
 text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-size:17px;font-weight:700}.b{font-weight:700}
-.bx{fill:var(--box);stroke:var(--line);stroke-width:1.5}.pcb{fill:var(--pcb);stroke:var(--ok);stroke-width:2}
+.bx{fill:var(--box);stroke:var(--line);stroke-width:1.5}
 .w{fill:none;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
 .op{fill:none;stroke:var(--opt);stroke-width:2;stroke-dasharray:6 4}
-.pin{fill:var(--bg);stroke:var(--fg);stroke-width:2}
 </style>
-<rect width="760" height="1010" fill="var(--bg)"/>
+<rect width="760" height="975" fill="var(--bg)"/>
 <text x="20" y="26" class="t">Thermostat wiring</text>
-<text x="190" y="26" class="m">PanelLan 2.8″ touchscreen + carrier PCB · single-stage A/C + electric heat</text>
-
+<text x="190" y="26" class="m">PanelLan 2.8″ touchscreen · single-stage A/C + electric heat</text>
 <rect class="bx" x="40" y="40" width="680" height="76" rx="8"/>
 <text x="54" y="62" class="b">HVAC control board (24 VAC)</text>
 <g class="b" text-anchor="middle"><text x="100" y="103">R</text><text x="210" y="103">C</text><text x="330" y="103">Y</text><text x="410" y="103">G</text><text x="490" y="103">W</text></g>
 <g class="m" text-anchor="middle"><text x="100" y="84">24 V hot</text><text x="210" y="84">common</text><text x="330" y="84">cool</text><text x="410" y="84">fan</text><text x="490" y="84">heat</text></g>
-<path class="w" stroke="var(--r)" d="M100 116V170"/><path class="w" stroke="var(--c)" d="M210 116V170"/>
-<path class="w" stroke="var(--y)" d="M330 116V190"/><path class="w" stroke="var(--g)" d="M410 116V190"/><path class="w" stroke="var(--w)" d="M490 116V190"/>
+<path class="w" stroke="var(--r)" d="M100 116V160"/><path class="w" stroke="var(--c)" d="M210 116V160"/>
+<path class="w" stroke="var(--y)" d="M330 116V212"/><path class="w" stroke="var(--g)" d="M410 116V212"/><path class="w" stroke="var(--w)" d="M490 116V212"/>
+<!-- converter -->
+<rect class="bx" x="50" y="160" width="210" height="90" rx="8"/>
+<text x="62" y="184" class="b">24 VAC → 5 V converter</text>
+<text x="62" y="204" class="m">isolated, ≥ 500 mA</text>
+<text x="62" y="224" class="m">AC in: R, C (at the top)</text>
+<text x="62" y="242" class="m">out: 5V+ and GND ↓</text>
+<!-- relay module -->
+<rect class="bx" x="284" y="150" width="256" height="116" rx="8"/>
+<text x="296" y="172" class="b" style="font-size:13px">Relay module (opto, active-low)</text>
 
-<!-- carrier PCB -->
-<rect class="pcb" x="30" y="150" width="700" height="380" rx="10"/>
-<text x="44" y="172" class="b" style="fill:var(--ok)">Carrier PCB (hardware/) · J1 screw terminals R C Y G W</text>
-<g class="pin"><circle cx="100" cy="150" r="5"/><circle cx="210" cy="150" r="5"/></g>
-
-<rect class="bx" x="50" y="190" width="200" height="45" rx="6"/>
-<rect class="bx" x="50" y="247" width="200" height="45" rx="6"/>
-<rect class="bx" x="50" y="304" width="200" height="57" rx="6"/>
-<rect class="bx" x="50" y="373" width="200" height="57" rx="6"/>
-<text x="62" y="218" class="b" style="font-size:13px">F1 fuse + D1 TVS on R–C</text>
-<text x="62" y="275" class="b" style="font-size:13px">Rectifier D2–D5, C1</text>
-<text x="62" y="327" class="b" style="font-size:13px">LM2576HV buck → 5 V</text><text x="62" y="347" class="m">L1, D6, C2 · D7 blocks USB feed</text>
-<text x="62" y="396" class="b" style="font-size:13px">AP2112K LDO → 3.3 V</text><text x="62" y="416" class="m">for DS18B20, SHT31, pull-ups</text>
-<g class="w" stroke="var(--fg)" stroke-width="2.5"><path d="M150 235v12M150 292v12M150 361v12"/></g>
-<rect class="bx" x="292" y="212" width="76" height="62" rx="6"/><circle class="pin" cx="330" cy="190" r="0"/>
-<text x="330" y="236" class="b" text-anchor="middle" style="font-size:13px">K1 · Y</text><text x="330" y="254" class="m" text-anchor="middle" style="font-size:11.5px">2N7002 drv</text>
-<path class="w" stroke="var(--y)" d="M330 190V212"/>
-<rect class="bx" x="372" y="212" width="76" height="62" rx="6"/><circle class="pin" cx="410" cy="190" r="0"/>
-<text x="410" y="236" class="b" text-anchor="middle" style="font-size:13px">K2 · G</text><text x="410" y="254" class="m" text-anchor="middle" style="font-size:11.5px">2N7002 drv</text>
-<path class="w" stroke="var(--g)" d="M410 190V212"/>
-<rect class="bx" x="452" y="212" width="76" height="62" rx="6"/><circle class="pin" cx="490" cy="190" r="0"/>
-<text x="490" y="236" class="b" text-anchor="middle" style="font-size:13px">K3 · W</text><text x="490" y="254" class="m" text-anchor="middle" style="font-size:11.5px">2N7002 drv</text>
-<path class="w" stroke="var(--w)" d="M490 190V212"/>
-<text x="560" y="228" class="m" style="font-size:11.5px">G5Q-1A4, NO contacts.</text><text x="560" y="244" class="m" style="font-size:11.5px">COM fed from R.</text>
-<path class="w" stroke="var(--y)" d="M330 274V470"/>
-<path class="w" stroke="var(--g)" d="M410 274V470"/>
-<path class="w" stroke="var(--w)" d="M490 274V470"/>
-<text x="338" y="380" class="m">IO11</text>
-<text x="418" y="380" class="m">IO12</text>
-<text x="498" y="380" class="m">IO13</text>
-<rect class="bx" x="560" y="268" width="150" height="62" rx="6"/><text x="570" y="290" class="b" style="font-size:13px">J3 DS18B20</text><text x="570" y="308" class="m" style="font-size:11.5px">4.7 k pull-up, 3.3 V</text><text x="570" y="324" class="m" style="font-size:11.5px">→ J2 pin 3</text>
-<rect class="bx op" x="560" y="342" width="150" height="62" rx="6" style="stroke:var(--opt)"/><text x="570" y="364" class="b" style="font-size:13px">J4 SHT31 (opt.)</text><text x="570" y="382" class="m" style="font-size:11.5px">0x44, pull-ups, 3.3 V</text><text x="570" y="398" class="m" style="font-size:11.5px">→ J2 pins 7, 8</text>
-<text x="545" y="440" class="m" style="font-size:11.5px" text-anchor="start">Relay drivers are active-high.</text><text x="545" y="456" class="m" style="font-size:11.5px">Settings › Equipment › Relay type</text>
-<text x="40" y="465" class="b" style="font-size:12.5px">J2 header to touchscreen board</text>
-<rect class="bx" x="54" y="470" width="72" height="44" rx="4"/><text x="90" y="489" class="b" text-anchor="middle" style="font-size:12px">1 +5V</text><text x="90" y="506" class="m" text-anchor="middle" style="font-size:11.5px">5 V out</text>
-<rect class="bx" x="134" y="470" width="72" height="44" rx="4"/><text x="170" y="489" class="b" text-anchor="middle" style="font-size:12px">2 GND</text><text x="170" y="506" class="m" text-anchor="middle" style="font-size:11.5px">ground</text>
-<rect class="bx" x="214" y="470" width="72" height="44" rx="4"/><text x="250" y="489" class="b" text-anchor="middle" style="font-size:12px">3 1-Wire</text><text x="250" y="506" class="m" text-anchor="middle" style="font-size:11.5px">IO10</text>
-<rect class="bx" x="294" y="470" width="72" height="44" rx="4"/><text x="330" y="489" class="b" text-anchor="middle" style="font-size:12px">4 RLY_Y</text><text x="330" y="506" class="m" text-anchor="middle" style="font-size:11.5px">IO11</text>
-<rect class="bx" x="374" y="470" width="72" height="44" rx="4"/><text x="410" y="489" class="b" text-anchor="middle" style="font-size:12px">5 RLY_G</text><text x="410" y="506" class="m" text-anchor="middle" style="font-size:11.5px">IO12</text>
-<rect class="bx" x="454" y="470" width="72" height="44" rx="4"/><text x="490" y="489" class="b" text-anchor="middle" style="font-size:12px">6 RLY_W</text><text x="490" y="506" class="m" text-anchor="middle" style="font-size:11.5px">IO13</text>
-<rect class="bx" x="534" y="470" width="72" height="44" rx="4"/><text x="570" y="489" class="b" text-anchor="middle" style="font-size:12px">7 SDA</text><text x="570" y="506" class="m" text-anchor="middle" style="font-size:11.5px">IO14</text>
-<rect class="bx" x="614" y="470" width="72" height="44" rx="4"/><text x="650" y="489" class="b" text-anchor="middle" style="font-size:12px">8 SCL</text><text x="650" y="506" class="m" text-anchor="middle" style="font-size:11.5px">IO21</text>
-<path class="w" stroke="var(--r)" d="M90 514V570"/>
-<path class="w" stroke="var(--c)" d="M170 514V570"/>
-<path class="w" stroke="var(--ok)" d="M250 514V570"/>
-<path class="w" stroke="var(--y)" d="M330 514V570"/>
-<path class="w" stroke="var(--g)" d="M410 514V570"/>
-<path class="w" stroke="var(--w)" d="M490 514V570"/>
-<path class="w" stroke="var(--ok)" d="M570 514V570"/>
-<path class="w" stroke="var(--ok)" d="M650 514V570"/>
-<rect class="bx" x="30" y="570" width="700" height="190" rx="10"/><text x="44" y="592" class="t">PanelLan ZX2D80CE02S 2.8″ touchscreen</text>
-<text x="44" y="612" class="m">ESP32-S3, 240×320 ST7789 (8-bit bus), FT5x06 touch. Screen and touch wired internally.</text>
-<text x="44" y="632" class="m" style="font-size:12px">8-pin EXT IOs header (same order as J2):</text>
-<rect class="bx" x="54" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="90" y="662" class="b" text-anchor="middle" style="font-size:12px">+5V</text>
-<rect class="bx" x="134" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="170" y="662" class="b" text-anchor="middle" style="font-size:12px">GND</text>
-<rect class="bx" x="214" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="250" y="662" class="b" text-anchor="middle" style="font-size:12px">IO10</text>
-<rect class="bx" x="294" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="330" y="662" class="b" text-anchor="middle" style="font-size:12px">IO11</text>
-<rect class="bx" x="374" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="410" y="662" class="b" text-anchor="middle" style="font-size:12px">IO12</text>
-<rect class="bx" x="454" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="490" y="662" class="b" text-anchor="middle" style="font-size:12px">IO13</text>
-<rect class="bx" x="534" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="570" y="662" class="b" text-anchor="middle" style="font-size:12px">IO14</text>
-<rect class="bx" x="614" y="642" width="72" height="30" rx="4" style="fill:var(--bg)"/><text x="650" y="662" class="b" text-anchor="middle" style="font-size:12px">IO21</text>
-<text x="44" y="698" class="m">Backlight GPIO47 · touch I²C GPIO8/9, INT 48 · no light sensor (day/night schedule).</text>
-<text x="44" y="716" class="m">GPIO4/5/6 are the on-board RS485 chip: not used. No 3.3 V pin on the header,</text>
-<text x="44" y="734" class="m">so the carrier PCB LDO supplies the sensors. Board is detected automatically at boot.</text>
-<rect class="op" x="30" y="780" width="700" height="112" rx="10"/>
-<text x="44" y="802" class="b">Alternate: plain ESP32-S3 DevKitC-1, no screen (auto-detected)</text>
-<text x="44" y="824" class="m">Relays Y/G/W on GPIO4/5/6 (O/B on 7, unused) · DS18B20 on GPIO15 · SHT31 on GPIO8/9 · BOOT = GPIO0</text>
-<text x="44" y="844" class="m">Needs its own 5 V converter and relay module instead of the carrier PCB (see docs/WIRING.md).</text>
-<text x="44" y="864" class="m">Active-low relay modules are the default; carrier PCB needs Relay type = Transistor driver.</text>
-<text x="20" y="924" class="t">Legend</text>
-<path class="w" stroke="var(--ok)" d="M20 944h40"/><text x="70" y="949">Wired as in firmware (src/board.cpp) and hardware/README.md</text>
-<path class="w" stroke="var(--opt)" stroke-dasharray="6 4" d="M20 968h40"/><text x="70" y="973">Optional or alternate part</text>
-<text x="20" y="1000" class="m">Carrier PCB is designed but not yet ordered. Safety: kill HVAC power first. Use NO contacts only.</text>
+<rect x="296" y="212" width="68" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="330" y="237" class="b" text-anchor="middle" style="font-size:13px">K1 · Y</text>
+<rect x="376" y="212" width="68" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="410" y="237" class="b" text-anchor="middle" style="font-size:13px">K2 · G</text>
+<rect x="456" y="212" width="68" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="490" y="237" class="b" text-anchor="middle" style="font-size:13px">K3 · W</text>
+<path class="w" stroke="var(--r)" d="M90 250V572"/><path class="w" stroke="var(--c)" d="M170 250V572"/>
+<path class="w" stroke="var(--y)" d="M330 252V572"/>
+<path class="w" stroke="var(--g)" d="M410 252V572"/>
+<path class="w" stroke="var(--w)" d="M490 252V572"/>
+<text x="338" y="450" class="m">IO11</text>
+<text x="418" y="450" class="m">IO12</text>
+<text x="498" y="450" class="m">IO13</text>
+<text x="98" y="450" class="m">+5V</text><text x="178" y="450" class="m">GND</text>
+<path class="w" stroke="var(--ok)" d="M250 420V572"/><rect class="bx" x="186" y="340" width="90" height="80" rx="6"/><text x="231" y="360" class="b" text-anchor="middle" style="font-size:13px">DS18B20</text><text x="231" y="378" class="m" text-anchor="middle" style="font-size:11.5px">4.7 k to 3.3 V</text><text x="231" y="396" class="m" text-anchor="middle" style="font-size:11.5px">VDD 3.3 V</text><text x="231" y="412" class="m" text-anchor="middle" style="font-size:11.5px">DQ → IO10</text>
+<rect class="bx" x="548" y="160" width="172" height="90" rx="8"/><text x="560" y="184" class="b" style="font-size:13px">3.3 V regulator</text><text x="560" y="203" class="m" style="font-size:11.5px">input 5 V from converter</text><text x="560" y="221" class="m" style="font-size:11.5px">feeds DS18B20, SHT31,</text><text x="560" y="237" class="m" style="font-size:11.5px">and all pull-ups</text>
+<rect class="bx op" x="548" y="300" width="172" height="120" rx="8" style="stroke:var(--opt)"/><text x="560" y="324" class="b" style="font-size:13px">SHT31 (optional)</text><text x="560" y="343" class="m" style="font-size:11.5px">I²C 0x44, 3.3 V</text><text x="560" y="361" class="m" style="font-size:11.5px">4.7 k pull-ups on</text><text x="560" y="377" class="m" style="font-size:11.5px">SDA and SCL to 3.3 V</text>
+<path class="w" stroke="var(--ok)" stroke-dasharray="6 4" d="M570 420V572M650 420V572"/><text x="578" y="450" class="m">SDA IO14</text><text x="658" y="450" class="m">SCL IO21</text>
+<rect class="bx" x="30" y="560" width="700" height="188" rx="10"/>
+<rect x="54" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="90" y="592" class="b" text-anchor="middle" style="font-size:12px">+5V</text>
+<rect x="134" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="170" y="592" class="b" text-anchor="middle" style="font-size:12px">GND</text>
+<rect x="214" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="250" y="592" class="b" text-anchor="middle" style="font-size:12px">IO10</text>
+<rect x="294" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="330" y="592" class="b" text-anchor="middle" style="font-size:12px">IO11</text>
+<rect x="374" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="410" y="592" class="b" text-anchor="middle" style="font-size:12px">IO12</text>
+<rect x="454" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="490" y="592" class="b" text-anchor="middle" style="font-size:12px">IO13</text>
+<rect x="534" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="570" y="592" class="b" text-anchor="middle" style="font-size:12px">IO14</text>
+<rect x="614" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="650" y="592" class="b" text-anchor="middle" style="font-size:12px">IO21</text>
+<text x="44" y="632" class="t">PanelLan ZX2D80CE02S 2.8″ touchscreen</text>
+<text x="44" y="652" class="m">8-pin EXT IOs header above. ESP32-S3, 240×320 ST7789, FT5x06 touch, wired internally.</text>
+<text x="44" y="676" class="m">Backlight GPIO47 · touch I²C GPIO8/9, INT 48 · no light sensor (day/night schedule).</text>
+<text x="44" y="694" class="m">GPIO4/5/6 are the on-board RS485 chip: not used. The header has no 3.3 V pin.</text>
+<text x="44" y="712" class="m">Board is detected automatically at boot. Set Settings › Equipment › Relay type to</text>
+<text x="44" y="730" class="m">"Relay module" before connecting the HVAC wires (relays stay off until it is set).</text>
+<rect class="op" x="30" y="768" width="700" height="92" rx="10"/><text x="44" y="790" class="b">Alternate: plain ESP32-S3 DevKitC-1, no screen (auto-detected)</text>
+<text x="44" y="812" class="m">Relays Y/G/W on GPIO4/5/6 (O/B GPIO7, unused) · DS18B20 GPIO15 · SHT31 GPIO8/9 · BOOT GPIO0</text>
+<text x="44" y="832" class="m">Same converter, relay module and 3.3 V sensors, wired to those pins. See docs/WIRING.md.</text>
+<text x="20" y="890" class="t">Legend</text><path class="w" stroke="var(--ok)" d="M20 910h40"/><text x="70" y="915">Wired as in firmware (src/board.cpp) and docs/WIRING.md</text>
+<path class="w" stroke="var(--opt)" stroke-dasharray="6 4" d="M20 934h40"/><text x="70" y="939">Optional or alternate part</text>
+<text x="20" y="958" class="m">Relay COMs are wired to R, NO to Y/G/W. Kill HVAC power first. Part choices are in the WIRING.md BOM.</text>
 </svg>
 </div></body></html>
