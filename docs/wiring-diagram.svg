@@ -18,17 +18,13 @@ text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-s
 <g class="m" text-anchor="middle"><text x="100" y="84">24 V hot</text><text x="210" y="84">common</text><text x="330" y="84">cool</text><text x="410" y="84">fan</text><text x="490" y="84">heat</text></g>
 <path class="w" stroke="var(--r)" d="M100 116V160"/><path class="w" stroke="var(--c)" d="M210 116V160"/>
 <path class="w" stroke="var(--y)" d="M330 116V212"/><path class="w" stroke="var(--g)" d="M410 116V212"/><path class="w" stroke="var(--w)" d="M490 116V212"/>
-<!-- rectifier -->
-<rect class="pd" x="50" y="160" width="210" height="62" rx="8"/>
-<text x="62" y="182" class="b" style="font-size:13px">Bridge rectifier + capacitor</text>
-<text x="62" y="200" class="s">R, C in. Not on your list: needed.</text>
-<text x="62" y="215" class="s">The buck module takes DC only.</text>
-<path class="w" stroke="var(--fg)" stroke-width="2.5" d="M150 222V240"/>
 <!-- buck -->
-<rect class="bx" x="50" y="240" width="210" height="62" rx="8"/>
-<text x="62" y="262" class="b" style="font-size:13px">LM2596HVS buck module</text>
-<text x="62" y="280" class="s">Set output to 5.0 V with a meter</text>
-<text x="62" y="295" class="s">BEFORE connecting the screen.</text>
+<rect class="bx" x="50" y="160" width="210" height="100" rx="8"/>
+<text x="62" y="182" class="b" style="font-size:13px">AC/DC buck module (LM2596HV)</text>
+<text x="62" y="200" class="s">AC in: R, C (has its own bridge)</text>
+<text x="62" y="216" class="s">Turn the trimmer for 5.0 V out,</text>
+<text x="62" y="232" class="s">measure it BEFORE connecting</text>
+<text x="62" y="248" class="s">the screen. Not isolated.</text>
 <!-- relay module -->
 <rect class="bx" x="284" y="150" width="256" height="116" rx="8"/>
 <text x="296" y="172" class="b" style="font-size:13px">ELEGOO 4-ch relay (opto, 5 V)</text>
@@ -36,17 +32,17 @@ text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-s
 <rect x="296" y="212" width="68" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="330" y="237" class="b" text-anchor="middle" style="font-size:13px">K1 · Y</text>
 <rect x="376" y="212" width="68" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="410" y="237" class="b" text-anchor="middle" style="font-size:13px">K2 · G</text>
 <rect x="456" y="212" width="68" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="490" y="237" class="b" text-anchor="middle" style="font-size:13px">K3 · W</text>
-<path class="w" stroke="var(--r)" d="M90 302V572"/><path class="w" stroke="var(--c)" d="M170 302V572"/>
+<path class="w" stroke="var(--r)" d="M90 260V572"/><path class="w" stroke="var(--c)" d="M170 260V572"/>
 <path class="w" stroke="var(--y)" d="M330 252V572"/>
 <path class="w" stroke="var(--g)" d="M410 252V572"/>
 <path class="w" stroke="var(--w)" d="M490 252V572"/>
 <text x="338" y="450" class="m" style="font-size:12px">IN1 · IO11</text>
 <text x="418" y="450" class="m" style="font-size:12px">IN2 · IO12</text>
 <text x="498" y="450" class="m" style="font-size:12px">IN3 · IO13</text>
-<text x="98" y="450" class="m">+5V</text><text x="178" y="450" class="m">GND</text>
-<path class="w" stroke="var(--ph)" stroke-dasharray="6 4" d="M250 420V572"/><rect class="pd" x="176" y="330" width="100" height="90" rx="6"/><text x="226" y="350" class="b ph" text-anchor="middle" style="font-size:13px">TEMT6000</text><text x="226" y="368" class="s" text-anchor="middle">V ← 3.3 V</text><text x="226" y="384" class="s" text-anchor="middle">G ← GND</text><text x="226" y="400" class="s" text-anchor="middle">S → IO10</text><text x="226" y="414" class="s ph" text-anchor="middle">needs fw change</text>
-<rect class="pd" x="548" y="160" width="172" height="90" rx="8"/><text x="560" y="182" class="b ph" style="font-size:13px">3.3 V source: needed</text><text x="560" y="201" class="s">Not on your list. Feeds</text><text x="560" y="217" class="s">SHT3X and TEMT6000.</text><text x="560" y="233" class="s">EXT header has no 3.3 V.</text>
-<rect class="bx" x="548" y="300" width="172" height="120" rx="8"/><text x="560" y="324" class="b" style="font-size:13px">SHT3X (I²C 0x44)</text><text x="560" y="343" class="s">VIN ← 3.3 V · GND</text><text x="560" y="361" class="s">SDA → IO14, SCL → IO21</text><text x="560" y="379" class="s">Temperature + humidity.</text><text x="560" y="395" class="s">Set temperature source to</text><text x="560" y="411" class="s">SHT31 in Settings.</text>
+<text x="98" y="470" class="m">+5V</text><text x="178" y="470" class="m">GND</text>
+<path class="w" stroke="var(--ph)" stroke-dasharray="6 4" d="M250 440V572"/><rect class="pd" x="182" y="300" width="100" height="140" rx="6"/><text x="232" y="320" class="b ph" text-anchor="middle" style="font-size:13px">TEMT6000</text><text x="232" y="338" class="s" text-anchor="middle">V ← 5 V buck</text><text x="232" y="354" class="s" text-anchor="middle">G ← GND</text><text x="232" y="370" class="s" text-anchor="middle">S → 10k →</text><text x="232" y="386" class="s" text-anchor="middle">IO10, and</text><text x="232" y="402" class="s" text-anchor="middle">20k IO10→GND</text><text x="232" y="420" class="s ph" text-anchor="middle">divider keeps</text><text x="232" y="434" class="s ph" text-anchor="middle">pin ≤ 3.3 V</text>
+<rect class="pd" x="548" y="160" width="172" height="120" rx="8"/><text x="560" y="182" class="b ph" style="font-size:13px">Check before wiring</text><text x="560" y="201" class="s">SHT3X on 5 V: measure SDA</text><text x="560" y="217" class="s">and SCL to GND first. They</text><text x="560" y="233" class="s">must idle at 3.3 V or less.</text><text x="560" y="249" class="s">If ~5 V, the sensor needs a</text><text x="560" y="265" class="s">3.3 V supply.</text>
+<rect class="bx" x="548" y="300" width="172" height="120" rx="8"/><text x="560" y="324" class="b" style="font-size:13px">SHT3X (I²C 0x44)</text><text x="560" y="343" class="s">VIN ← 5 V buck · GND</text><text x="560" y="361" class="s">SDA → IO14, SCL → IO21</text><text x="560" y="379" class="s">Room temperature + humidity.</text><text x="560" y="395" class="s">Always the temperature</text><text x="560" y="411" class="s">source (no DS18B20).</text>
 <path class="w" stroke="var(--ok)" d="M570 420V572M650 420V572"/><text x="578" y="450" class="m" style="font-size:12px">SDA</text><text x="658" y="450" class="m" style="font-size:12px">SCL</text>
 <rect class="bx" x="30" y="560" width="700" height="210" rx="10"/>
 <rect x="54" y="572" width="72" height="30" rx="4" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="90" y="592" class="b" text-anchor="middle" style="font-size:12px">+5V</text>
@@ -61,10 +57,10 @@ text{fill:var(--fg);font-size:14px}.m{fill:var(--mut);font-size:12.5px}.t{font-s
 <text x="44" y="652" class="m">8-pin EXT IOs header above. ESP32-S3, 240×320 ST7789, FT5x06 touch, wired internally.</text>
 <text x="44" y="676" class="m">Backlight GPIO47 · touch I²C GPIO8/9, INT 48 · GPIO4/5/6 are the on-board RS485 chip.</text>
 <text x="44" y="694" class="m">IO10 is the only header pin on ADC1 (ADC2 stops working while Wi-Fi is on), so it is</text>
-<text x="44" y="712" class="m">the TEMT6000 input. That means no DS18B20: room temperature comes from the SHT3X.</text>
+<text x="44" y="712" class="m">the TEMT6000 input. So there is no DS18B20: temperature comes from the SHT3X.</text>
 <text x="44" y="736" class="m">Before connecting the HVAC wires set Settings › Equipment › Relay type to "Relay module"</text>
 <text x="44" y="754" class="m">(relays stay off until it is set). Board is detected automatically at boot.</text>
-<text x="20" y="808" class="t">Legend</text><path class="w" stroke="var(--ok)" d="M20 828h40"/><text x="70" y="833">Wired as in firmware (src/board.cpp)</text>
-<path class="w" stroke="var(--ph)" stroke-dasharray="6 4" d="M20 852h40"/><text x="70" y="857">Needs a part or firmware change before it works</text>
-<text x="20" y="882" class="m">Relay module: VCC + GND from the 5 V buck, JD-VCC jumper on, K4 unused, COM of K1–K3 to R, NO to Y/G/W.</text><text x="20" y="900" class="m">Kill HVAC power first. The buck is not isolated; do not tie C or R to anything else.</text>
+<text x="20" y="808" class="t">Legend</text><path class="w" stroke="var(--ok)" d="M20 828h40"/><text x="70" y="833">Wired as in firmware (src/board.cpp, PR 25 for IO10)</text>
+<path class="w" stroke="var(--ph)" stroke-dasharray="6 4" d="M20 852h40"/><text x="70" y="857">Verify before connecting (voltage level)</text>
+<text x="20" y="882" class="m">Relay module: VCC + GND from the 5 V buck, JD-VCC jumper on, K4 unused, COM of K1–K3 to R, NO to Y/G/W.</text><text x="20" y="900" class="m">Kill HVAC power first. Do not tie C or R to anything else.</text>
 </svg>
