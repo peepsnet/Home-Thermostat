@@ -5,6 +5,7 @@
 #include <WebServer.h>
 
 #include "app.h"
+#include "board.h"
 #include "net.h"
 #include "schedule.h"
 #include "settings.h"
@@ -127,6 +128,7 @@ void handleGetSettings() {
   JsonDocument d;
   settings::toJson(app::cfg(), d.to<JsonObject>(), false);
   d.remove("wifi");  // managed through /api/wifi
+  d["hasDs18b20"] = board::get().onewire >= 0;  // the web UI hides the probe option without it
   sendJson(200, d);
 }
 

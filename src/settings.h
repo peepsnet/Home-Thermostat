@@ -52,7 +52,7 @@ struct AppConfig {
   float freezeC = F2C(45);
   uint16_t longRunAlertMin = 120;  // alert if one call runs this long, 0 = off
   uint16_t filterHours = 300;      // fan hours between filter changes, 0 = off
-  uint8_t tempSource = 0;          // 0 = DS18B20, 1 = SHT31
+  uint8_t tempSource = 1;          // 0 = DS18B20 (boards with a probe pin), 1 = SHT3x
 
   // --- Schedule / away ------------------------------------------------------
   bool scheduleEnabled = false;
