@@ -340,7 +340,7 @@ function renderDebug(d){
  const on=(v,t,f)=>`<span class="chip ${v?'ok':''}">${v?t:f}</span>`;
  $('#dbgRelays').innerHTML='<table><tr><td>Relay</td><td>GPIO</td><td>Pin</td><td>Energised</td><td>Wants</td><td>Commanded</td></tr>'+d.relays.list.map(r=>r.pin<0?`<tr><td>${r.name}</td><td colspan="5">not wired on this board</td></tr>`:
   `<tr><td>${r.name}</td><td>${r.pin}</td><td>${r.level?'HIGH':'LOW'}</td><td>${on(r.energised,'ON','off')}</td><td>${on(r.want,'on','off')}</td><td>${on(r.applied,'on','off')}</td></tr>`).join('')+'</table>'
-  +'<div class="hint">Relay type: '+(d.relays.activeLow?'active low':'active high')+'</div>';
+  +'<div class="hint">System is: <b>'+d.relays.state+'</b> (controller wants: '+d.relays.wantState+'). Y = cooling (compressor), G = fan, W = electric heat.</div><div class="hint">Relay type: '+(d.relays.activeLow?'active low':'active high')+'</div>';
  const s=d.system;
  $('#dbgSys').innerHTML='<table>'+row('Wi-Fi signal',s.rssi?s.rssi+' dBm':'not connected')+row('Free memory',(s.heap/1024).toFixed(0)+' KB (lowest '+(s.heapMin/1024).toFixed(0)+' KB)')
   +row('Free PSRAM',(s.psram/1024).toFixed(0)+' KB')+row('Chip temperature',s.chipC.toFixed(1)+' °C')
