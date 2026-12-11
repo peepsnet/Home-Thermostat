@@ -82,7 +82,7 @@ jobs:
             [ -n "$f" ] || { echo "The build artifact has no firmware files."; exit 1; }
             v="${f##*-thermostat-v}"; v="${v%-ota.bin}"
           fi
-          if git ls-remote --exit-code --tags origin "v$v" >/dev/null; then
+          if gh release view "v$v" >/dev/null 2>&1; then
             echo "v$v is already released. Run the build workflow with patch, minor or major to make a new version."; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
@@ -95,15 +95,25 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add VERSION
           git diff --cached --quiet || git commit -m "Release v$v"
-          git tag "v$v"
-          git push origin HEAD:main "v$v"
+          # A tag can already exist if an earlier run was cut off before the release was published.
+          git rev-parse -q --verify "refs/tags/v$v" >/dev/null || git tag "v$v"
+          git push origin HEAD:main "v$v" || git push origin HEAD:main
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.ver.outputs.version }}" dist/*.bin \
-            --title "v${{ steps.ver.outputs.version }}" --generate-notes
+          # GitHub's API sometimes answers 500 for a moment, so retry before giving up.
+          v="v${{ steps.ver.outputs.version }}"
+          for i in 1 2 3 4 5; do
+            if gh release view "$v" >/dev/null 2>&1; then
+              gh release upload "$v" dist/*.bin --clobber && exit 0
+            else
+              gh release create "$v" dist/*.bin --title "$v" --generate-notes && exit 0
+            fi
+            echo "Attempt $i failed, retrying..."; sleep $((i * 15))
+          done
+          exit 1
 
       - name: Update web flasher
         # Separate workflow, so a Pages problem can never fail the release itself.
