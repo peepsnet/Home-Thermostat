@@ -129,7 +129,7 @@ progress{width:100%}
   <label><input type="checkbox" name="fanWithHeat">Run the fan with heat (electric heat strips)</label>
   <div class="f"><div><label>Board</label><select name="board"><option value="0">Detect automatically</option><option value="1">PanelLan 2.8" touchscreen</option><option value="2">ESP32-S3 DevKitC-1 (no screen)</option></select>
    <p class="hint">Sets which pins drive the relays and sensors. Changing it restarts the thermostat.</p></div></div>
-  <div class="f"><div><label>Relay type</label><select name="relayActiveLow"><option value="1">Relay module (on when LOW)</option><option value="0">Transistor driver / carrier PCB (on when HIGH)</option></select>
+  <div class="f"><div><label>Relay type</label><select name="relayActiveLow"><option value="1">Relay module (on when LOW)</option><option value="0">Active-HIGH driver (devkit / custom transistor driver)</option></select>
    <p class="hint">If the wrong type is set, the relays are on when they should be off. Changing it restarts the thermostat.</p></div></div>
  </div>
  <div class="card" data-g="comfort"><h2>Comfort</h2><div class="f">
@@ -140,7 +140,8 @@ progress{width:100%}
   <div><label>Sensor calibration offset (<span class="u"></span>)</label><input name="offset" type="number" step="0.5"></div>
  </div></div>
  <div class="card" data-g="equip"><h2>Temperature sensor</h2><div class="f">
-  <div><label>Room temperature from</label><select name="tempSource"><option value="0">DS18B20 probe</option><option value="1">SHT31 (temperature + humidity)</option></select></div>
+  <div><label>Room temperature from</label><select name="tempSource"><option value="1">SHT3x (temperature + humidity)</option><option value="0" id="dsOpt">DS18B20 probe</option></select>
+   <p class="hint">The SHT3x is the default. The DS18B20 probe is only available on boards that have a probe pin (not the touchscreen board).</p></div>
  </div></div>
  <div class="card" data-g="equip"><h2>Equipment protection</h2><div class="f">
   <div><label>Compressor minimum off (min)</label><input name="minOffMin" type="number" min="2" max="15" step="1"></div>
@@ -328,8 +329,8 @@ function renderDebug(d){
  const ds=d.ds18b20,sh=d.sht31;
  $('#dbgSens').innerHTML='<table>'+row('DS18B20 (GPIO '+ds.pin+')',ds.found?'found, '+ds.devices+' on bus':'not found')
   +row('DS18B20 raw reading',ds.rawC!=null?T(ds.rawC)+' ('+ds.ageS+' s ago)':'none yet')
-  +row('SHT31',sh.found?(sh.reading?'found':'found, no recent reading'):'not found')
-  +row('SHT31 temperature',sh.tempC!=null?T(sh.tempC):'--')+row('SHT31 humidity',sh.rh!=null?sh.rh.toFixed(1)+' %':'--')
+  +row('SHT3x',sh.found?(sh.reading?'found':'found, no recent reading'):'not found')
+  +row('SHT3x temperature',sh.tempC!=null?T(sh.tempC):'--')+row('SHT3x humidity',sh.rh!=null?sh.rh.toFixed(1)+' %':'--')
   +row('Temperature source',d.tempSource)+row('Calibration offset',(d.offsetC>=0?'+':'')+d.offsetC.toFixed(2)+' °C')
   +row('Value the thermostat uses',T(d.usedC))+row('Sensor fault',d.fault?'YES':'no')+'</table>';
  const on=(v,t,f)=>`<span class="chip ${v?'ok':''}">${v?t:f}</span>`;
@@ -433,7 +434,7 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
  $('#schedEd').innerHTML=rows('weekday','Monday to Friday')+rows('weekend','Saturday and Sunday');
  f.awayHeat.value=T(CFG.awayHeatC);f.awayCool.value=T(CFG.awayCoolC);
  f.freezeProtect.checked=CFG.freezeProtect;f.freeze.value=T(CFG.freezeC);f.longRunAlertMin.value=CFG.longRunAlertMin;
- f.filterHours.value=CFG.filterHours;f.tempSource.value=String(CFG.tempSource);f.updateCheck.checked=CFG.updateCheck;
+ f.filterHours.value=CFG.filterHours;$('#dsOpt').hidden=$('#dsOpt').disabled=!CFG.hasDs18b20;f.tempSource.value=CFG.hasDs18b20?String(CFG.tempSource):'1';f.updateCheck.checked=CFG.updateCheck;
  f.lightSensor.checked=CFG.lightSensor;f.lightOffsetPct.value=CFG.lightOffsetPct;f.minBrightness.value=CFG.minBrightness;
  const known=[...f.tzSel.options].some(o=>o.value===CFG.timezone);f.tzSel.value=known?CFG.timezone:'custom';
  f.timezone.value=CFG.timezone;f.timezone.hidden=known;
