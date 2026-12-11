@@ -143,22 +143,28 @@ screen and touch internally. The thermostat connects to its 8-pin
 |---|---|
 | +5V | 5 V supply in (from the 24 VAC to 5 V converter) |
 | GND | Ground (relay module, sensors) |
-| IO10 | DS18B20 data (4.7 kOhm pull-up to 3.3 V) |
+| IO10 | TEMT6000 light sensor signal (S pin, ADC1) |
 | IO11 | Relay Y (cooling) |
 | IO12 | Relay G (fan) |
 | IO13 | Relay W (heat) |
-| IO14 | SHT31 SDA (optional, 4.7 kOhm pull-up to 3.3 V) |
-| IO21 | SHT31 SCL (optional, 4.7 kOhm pull-up to 3.3 V) |
+| IO14 | SHT3x SDA |
+| IO21 | SHT3x SCL |
 
 Notes:
 
-- The header has no 3.3 V pin. The DS18B20, SHT31 and their pull-ups need
-  3.3 V from a small regulator (or the relay board's own 3.3 V rail).
-  Don't pull them up to 5 V: the ESP32-S3 pins are not 5 V tolerant.
+- The header has no 3.3 V pin. The ESP32-S3 pins are not 5 V tolerant, so
+  before connecting the SHT3x to 5 V, power it up and measure SDA and SCL
+  to GND: they must idle at 3.3 V or less. If its pull-ups go to VIN and
+  read about 5 V, the sensor needs a 3.3 V supply instead.
+- The TEMT6000 output follows its supply voltage. On 5 V, put a divider
+  on the signal: 10 kOhm from S to IO10 and 20 kOhm from IO10 to GND, so the
+  pin never sees more than 3.3 V.
 - GPIO 4/5/6 are taken by the on-board RS485 chip, so the relay pins
   differ from the plain DevKitC build.
-- There is no free ADC pin left for the ambient light sensor, so brightness
-  follows the day/night schedule.
+- IO10 is the only header pin on ADC1 (ADC2 stops working while Wi-Fi is
+  on), so it carries the TEMT6000 and there is no DS18B20 on this board.
+  Room temperature always comes from the SHT3x. Tick "Use the light sensor
+  instead" in Settings to dim the screen from the room light.
 - Set **Settings > Equipment > Relay type** on the web page before wiring
   the HVAC: "Relay module" for the usual active-low 5 V modules (default),
   "Transistor driver / carrier PCB" for the board in `hardware/`. Until

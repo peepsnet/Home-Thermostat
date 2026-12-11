@@ -89,6 +89,8 @@ static float rawDsC = NAN;  // last DS18B20 reading before the calibration offse
 static uint32_t rawDsAt = 0;
 static Preferences prefs;  // "thermo": mode, setpoints, fan
 static AppConfig config;
+// Boards without a DS18B20 pin (the touchscreen board) always use the SHT3x.
+static bool tempFromSht() { return config.tempSource == 1 || board::get().onewire < 0; }
 static Controller* ctlPtr = nullptr;
 static Outputs applied;  // what the relays are currently doing
 static bool maintenance = false;
@@ -523,7 +525,7 @@ static void debugJson(JsonObject d, uint32_t now) {
     sht["tempC"] = humidity::temperatureC();
     sht["rh"] = humidity::relativeHumidity();
   }
-  d["tempSource"] = config.tempSource == 1 ? "SHT31" : "DS18B20";
+  d["tempSource"] = tempFromSht() ? "SHT31" : "DS18B20";
   d["offsetC"] = config.sensorOffsetC;
   if (c.hasReading()) d["usedC"] = c.temperature();
   d["fault"] = c.sensorFault();
@@ -1033,7 +1035,7 @@ void loop() {
   }
   const bool shtNew = humidity::poll(now);
   bool tempNew = false;
-  if (config.tempSource == 1) {
+  if (tempFromSht()) {
     if (shtNew) {
       c = humidity::temperatureC();
       tempNew = true;
