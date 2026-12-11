@@ -23,6 +23,12 @@ void stateJson(JsonObject out);
 bool available();      // a newer release with an update file for us exists
 String latestVersion();
 String statusText();
+int stageNum();        // 0 idle, 1 checking, 2 downloading, 3 installing, 4 restarting, 5 failed
+int percent();         // download progress 0-100
+uint32_t bytesDone();
+uint32_t bytesTotal();
+uint32_t bytesPerSec();
+String progressText(); // e.g. "Downloading 42%\n512 of 1200 kB, 80 kB/s, about 9s left"
 bool isBusy();         // checking or installing
 
 // Semantic version compare: <0 if a<b, 0 if equal, >0 if a>b.

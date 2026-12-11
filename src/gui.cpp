@@ -593,7 +593,7 @@ static String actionTextBase(uint32_t& color) {
   }
   if (app::inMaintenance()) {
     color = C_WARN;
-    return "Updating firmware...";
+    return updater::stageNum() == 2 ? "Updating firmware " + String(updater::percent()) + "%" : String("Updating firmware...");
   }
   const thermo::Outputs o = c.outputs();
   String s;
@@ -647,21 +647,24 @@ void refreshHome() {
     setText(lTime, "");
   }
   {
-    // Connected to Wi-Fi: the Wi-Fi symbol (green). Otherwise the router: green while the hotspot is up, gray when not.
-    const bool conn = net::connected();
-    if (conn) {
+    // Wi-Fi symbol whenever Wi-Fi is on (green when connected, gray when not).
+    // Router symbol only while the setup hotspot is up (green).
+    if (app::cfg().wifiOn) {
       lv_obj_remove_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
-      lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
-      lv_obj_set_style_text_color(lWifi, lv_color_hex(C_OK), 0);
+      lv_obj_set_style_text_color(lWifi, lv_color_hex(net::connected() ? C_OK : C_DIM), 0);
     } else {
       lv_obj_add_flag(lWifi, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (net::apActive()) {
       lv_obj_remove_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
-      const lv_color_t c = lv_color_hex(net::apActive() ? C_OK : C_DIM);
+      const lv_color_t c = lv_color_hex(C_OK);
       lv_obj_set_style_text_color(lRouterSig, c, 0);
       for (uint32_t i = 0; i < lv_obj_get_child_count(lRouter); i++) {
         lv_obj_t* o = lv_obj_get_child(lRouter, i);
         if (o != lRouterSig) lv_obj_set_style_bg_color(o, c, 0);
       }
+    } else {
+      lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
     }
   }
   if (updater::available()) lv_obj_remove_flag(lUpd, LV_OBJ_FLAG_HIDDEN);
@@ -734,7 +737,7 @@ void refreshHome() {
 // --- Settings -----------------------------------------------------------------
 lv_obj_t *lRotBtn, *lSaverBtn;
 lv_obj_t *swSched, *holdBm, *swUnits, *slDay, *slNight, *lDayVal, *lNightVal, *lInfo, *lMatterBtn;
-lv_obj_t *lMenuIp, *lSchedLine, *lUpdStatus, *btnUpdCheck, *btnUpdInstall;
+lv_obj_t *lMenuIp, *lSchedLine, *lUpdStatus, *barUpd, *btnUpdCheck, *btnUpdInstall;
 
 const char* holdMap[] = {"Follow", "Next", "Perm", ""};
 
@@ -924,6 +927,12 @@ void buildSystem() {
   lUpdStatus = label(col, "", &lv_font_montserrat_14, C_DIM);
   lv_obj_set_width(lUpdStatus, lv_pct(100));
   lv_label_set_long_mode(lUpdStatus, LV_LABEL_LONG_WRAP);
+  barUpd = lv_bar_create(col);
+  lv_obj_set_size(barUpd, lv_pct(100), 12);
+  lv_bar_set_range(barUpd, 0, 100);
+  lv_obj_set_style_bg_color(barUpd, lv_color_hex(0x333333), 0);
+  lv_obj_set_style_bg_color(barUpd, lv_color_hex(C_OK), LV_PART_INDICATOR);
+  lv_obj_add_flag(barUpd, LV_OBJ_FLAG_HIDDEN);
   btnUpdCheck = button(col, LV_SYMBOL_REFRESH "  Check for update", updCheckCb);
   lv_obj_set_size(btnUpdCheck, lv_pct(100), 40);
   btnUpdInstall = button(col, LV_SYMBOL_DOWNLOAD "  Install update", updInstallCb);
@@ -988,7 +997,16 @@ void refreshSettings() {
   } else if (s == scrSystem) {
     const bool busy = updater::isBusy();
     String st = String("Installed: ") + FW_VERSION + "\n" + updater::statusText();
+    const String prog = updater::progressText();
+    if (prog.length()) st += "\n" + prog;
     setText(lUpdStatus, st);
+    const int stg = updater::stageNum();
+    if (stg >= 2 && stg <= 4) {
+      lv_obj_remove_flag(barUpd, LV_OBJ_FLAG_HIDDEN);
+      lv_bar_set_value(barUpd, stg == 2 ? updater::percent() : 100, LV_ANIM_OFF);
+    } else {
+      lv_obj_add_flag(barUpd, LV_OBJ_FLAG_HIDDEN);
+    }
     if (updater::available() && !busy) {
       lv_obj_remove_flag(btnUpdInstall, LV_OBJ_FLAG_HIDDEN);
       setText(lv_obj_get_child(btnUpdInstall, 0), String(LV_SYMBOL_DOWNLOAD "  Install ") + updater::latestVersion());

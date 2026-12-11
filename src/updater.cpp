@@ -28,6 +28,9 @@ volatile bool installing = false;
 volatile bool busy = false;     // the worker task is running
 volatile bool installOk = false;
 volatile bool installDone = false;
+// Progress of an install, read by the touchscreen and web page.
+volatile uint8_t stage = 0;  // 0 idle, 1 checking, 2 downloading, 3 installing, 4 restarting, 5 failed
+volatile uint32_t dlDone = 0, dlTotal = 0, dlStartMs = 0;
 SemaphoreHandle_t mtx = nullptr;
 TaskHandle_t workerHandle = nullptr;
 bool workerCaps = false;
@@ -52,6 +55,7 @@ bool enoughMemory() {
 }
 
 bool fetchLatest() {
+  stage = 1;
   WiFiClientSecure c;
   c.setInsecure();
   HTTPClient h;
@@ -114,6 +118,10 @@ bool install() {
     ver = latest;
     status = "Downloading " + ver + "...";
   }
+  dlDone = 0;
+  dlTotal = 0;
+  dlStartMs = millis();
+  stage = 2;
   WiFiClientSecure c;
   c.setInsecure();
   HTTPClient h;
@@ -125,6 +133,7 @@ bool install() {
       const int code = h.GET();
     const int len = h.getSize();
     if (code == 200 && len > 0 && Update.begin(len, U_FLASH)) {
+      dlTotal = len;
       auto* s = h.getStreamPtr();
       uint8_t buf[2048];
       int left = len;
@@ -142,7 +151,12 @@ bool install() {
         first = false;
         if (Update.write(buf, n) != (size_t)n) break;
         left -= n;
+        dlDone = len - left;
         lastData = millis();
+      }
+      if (left == 0) {
+        stage = 3;
+        setStatus("Verifying and installing " + ver + "...");
       }
       ok = left == 0 && Update.end(true);
       if (!ok) {
@@ -154,7 +168,13 @@ bool install() {
     }
     h.end();
   }
-  if (ok) setStatus("Installed " + ver + ", restarting");
+  if (ok) {
+    stage = 4;
+    setStatus("Installed " + ver + ", restarting");
+  } else {
+    stage = 5;
+    if (status.indexOf("failed") < 0) setStatus("Install failed: connection lost after " + String(dlDone / 1024) + " kB");
+  }
   return ok;
 }
 
@@ -165,6 +185,7 @@ void worker(void* arg) {
     installDone = true;
   } else {
     const bool ok = fetchLatest();
+    stage = 0;
     if (!ok) retryMs = 60UL * 60UL * 1000UL;  // try again in an hour, not tomorrow
   }
   {
@@ -220,6 +241,7 @@ void loop(uint32_t now, bool autoCheck, bool online) {
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     return;
   }
+  stage = 0;
   if (w == Want::Install) {
     installing = true;
     app::enterMaintenance();  // relays off while flashing
@@ -259,6 +281,32 @@ String statusText() {
   return status;
 }
 bool isBusy() { return busyNow(); }
+int stageNum() { return stage; }
+int percent() { return dlTotal ? (int)((uint64_t)dlDone * 100 / dlTotal) : 0; }
+uint32_t bytesDone() { return dlDone; }
+uint32_t bytesTotal() { return dlTotal; }
+uint32_t bytesPerSec() {
+  const uint32_t ms = millis() - dlStartMs;
+  return ms > 500 ? (uint32_t)((uint64_t)dlDone * 1000 / ms) : 0;
+}
+String progressText() {
+  const int st = stage;
+  if (st < 1 || st > 5) return "";
+  static const char* names[] = {"", "Checking for update", "Downloading", "Verifying and installing", "Restarting", "Failed"};
+  String s = names[st];
+  if (st == 2 || st == 3) {
+    char b[96];
+    const uint32_t bps = bytesPerSec();
+    int n = snprintf(b, sizeof b, " %d%%\n%u of %u kB", percent(), (unsigned)(dlDone / 1024), (unsigned)(dlTotal / 1024));
+    if (st == 2 && bps > 0) {
+      n += snprintf(b + n, sizeof b - n, ", %u kB/s", (unsigned)(bps / 1024));
+      const uint32_t left = dlTotal > dlDone ? (dlTotal - dlDone) / bps : 0;
+      snprintf(b + n, sizeof b - n, ", about %us left", (unsigned)left);
+    }
+    s += b;
+  }
+  return s;
+}
 
 void stateJson(JsonObject o) {
   if (!mtx) mtx = xSemaphoreCreateMutex();
@@ -268,6 +316,12 @@ void stateJson(JsonObject o) {
   o["available"] = checked && compareVersions(latest, FW_VERSION) > 0 && !assetUrl.isEmpty();
   o["status"] = status;
   o["busy"] = busy || installing || want != Want::Nothing;
+  o["stage"] = (int)stage;
+  o["percent"] = percent();
+  o["bytesDone"] = (uint32_t)dlDone;
+  o["bytesTotal"] = (uint32_t)dlTotal;
+  o["bytesPerSec"] = bytesPerSec();
+  o["progress"] = progressText();
 }
 
 }  // namespace updater
