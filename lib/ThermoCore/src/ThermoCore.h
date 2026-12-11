@@ -22,6 +22,14 @@ struct Outputs {
   bool w = false;  // heat
 };
 
+// What the system is doing for a given set of outputs.
+inline const char* systemState(const Outputs& o) {
+  if (o.y) return "Cooling";
+  if (o.w) return "Heating";
+  if (o.g) return "Fan only";
+  return "Idle";
+}
+
 struct Settings {
   // Setpoints in degrees Celsius.
   float coolSetpointC = 24.5f;  // ~76 F

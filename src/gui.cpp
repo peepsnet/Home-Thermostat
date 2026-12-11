@@ -281,7 +281,7 @@ lv_obj_t* scrMatter = nullptr;
 lv_obj_t* scrScan = nullptr;
 lv_obj_t* scrPass = nullptr;
 lv_obj_t* scrSaver = nullptr;
-lv_obj_t *saverBox = nullptr, *lSaverT = nullptr, *lSaverH = nullptr;
+lv_obj_t *saverBox = nullptr, *lSaverT = nullptr, *lSaverH = nullptr, *lSaverS = nullptr;
 int saverX = 0, saverY = 0, saverDx = 1, saverDy = 1;
 constexpr uint32_t C_SAVER = 0x3A424A;  // dim gray on black: low burn-in
 constexpr uint8_t SAVER_BACKLIGHT = 8;  // % cap while the screensaver shows
@@ -308,6 +308,7 @@ void buildSaver() {
   lv_obj_remove_flag(saverBox, LV_OBJ_FLAG_SCROLLABLE);
   lSaverT = label(saverBox, "--", &lv_font_montserrat_48, C_SAVER);
   lSaverH = label(saverBox, "", &lv_font_montserrat_16, C_SAVER);
+  lSaverS = label(saverBox, "", &lv_font_montserrat_16, C_SAVER);
 }
 
 void saverText() {
@@ -323,6 +324,10 @@ void saverText() {
   setText(lSaverT, t);
   const float rh = app::humidity();
   setText(lSaverH, isnan(rh) ? String("") : String((int)lroundf(rh)) + "% humidity");
+  const thermo::Outputs o = c.outputs();
+  String st = thermo::systemState(o);
+  if (o.g && (o.y || o.w)) st += " + fan";
+  setText(lSaverS, st);
   lv_obj_update_layout(saverBox);
 }
 

@@ -189,7 +189,8 @@ static void applyOutputs(const Outputs& o) {
   if (o.g) writeRelay(pinG, true);
   if (o.y && !o.w) writeRelay(pinY, true);
   if (o.w && !o.y && config.heatEnabled) writeRelay(pinW, true);
-  Serial.printf("[relay] Y=%d G=%d W=%d\r\n", o.y, o.g, o.w);
+  Serial.printf("[relay] Y(cooling)=%s G(fan)=%s W(heat)=%s -> %s\r\n", o.y ? "ON" : "off", o.g ? "ON" : "off",
+                o.w ? "ON" : "off", thermo::systemState(o));
   applied = o;
 }
 
@@ -532,6 +533,8 @@ static void debugJson(JsonObject d, uint32_t now) {
 
   JsonObject r = d["relays"].to<JsonObject>();
   r["activeLow"] = relayLow;
+  r["state"] = thermo::systemState(applied);
+  r["wantState"] = thermo::systemState(c.outputs());
   const Outputs want = c.outputs();
   struct RelayRow {
     const char* name;
@@ -738,13 +741,13 @@ static void timed(const char* name, F f) {
 // Serial console
 // ---------------------------------------------------------------------------
 static void printStatus(uint32_t now) {
-  Serial.printf("[status] mode=%s fan=%s call=%s temp=%s cool=%.1fF heat=%.1fF lockout=%lus fault=%d Y=%d G=%d W=%d ip=%s\r\n",
+  Serial.printf("[status] mode=%s fan=%s call=%s temp=%s cool=%.1fF heat=%.1fF lockout=%lus fault=%d Y(cool)=%s G(fan)=%s W(heat)=%s state=%s ip=%s\r\n",
                 Controller::modeName(ctlPtr->mode()), ctlPtr->fanAlwaysOn() ? "on" : "auto",
                 Controller::callName(ctlPtr->call()),
                 ctlPtr->hasReading() ? String(c2f(ctlPtr->temperature()), 1).c_str() : "--",
                 c2f(ctlPtr->coolSetpoint()), c2f(ctlPtr->heatSetpoint()),
-                (unsigned long)(ctlPtr->lockoutRemainingMs(now) / 1000), ctlPtr->sensorFault(), applied.y,
-                applied.g, applied.w, net::ip().c_str());
+                (unsigned long)(ctlPtr->lockoutRemainingMs(now) / 1000), ctlPtr->sensorFault(), applied.y ? "ON" : "off",
+                applied.g ? "ON" : "off", applied.w ? "ON" : "off", thermo::systemState(applied), net::ip().c_str());
   if (testmode::active) {
     Serial.printf("[test] TEST MODE ON, %lu s left, room temp %s\r\n",
                   (unsigned long)(testmode::remainingMs(now) / 1000),
