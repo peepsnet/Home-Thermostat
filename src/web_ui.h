@@ -233,6 +233,8 @@ progress{width:100%}
   <div class="row" style="margin-top:10px"><button class="btn sec" id="unpair">Remove Matter pairing</button></div></div>
  <div class="card"><h2>Firmware update</h2>
   <div id="updStatus" class="muted"></div>
+  <progress id="updProg" max="100" value="0" style="width:100%" hidden></progress>
+  <div id="updDetail" class="muted"></div>
   <div class="row" style="margin:10px 0 14px"><button class="btn sec" id="updCheck">Check for update</button>
    <button class="btn" id="updInstall" hidden>Install update</button></div>
   <p class="hint">Or upload a file: pick the <b>HomeThermostat-thermostat-…-ota.bin</b> file from the GitHub release. Heating and cooling pause during the update, and settings are kept.</p>
@@ -289,6 +291,8 @@ function render(){
  if(up.available)$('#updBanner').textContent=`Firmware ${up.latest} is available. Install it from the System tab.`;
  $('#updStatus').textContent=`Installed: ${up.current}. ${up.status}${up.busy?' (working…)':''}`;
  $('#updInstall').hidden=!up.available;
+ {const sg=up.stage||0,p=$('#updProg');p.hidden=!(sg>=2&&sg<=4);p.value=sg===2?up.percent:100;
+  $('#updDetail').textContent=(up.progress||'').replace(/\n/g,' · ')}
  $('#rh').textContent=S.humidity!=null?`Humidity ${S.humidity}%`:'';
  const sc=S.schedule;
  let line=sc.away?'Away: using the away setpoints.':!sc.enabled?'Schedule is off (turn it on in Settings).':
