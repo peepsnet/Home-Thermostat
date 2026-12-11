@@ -290,6 +290,25 @@ static void matterPushSettings() {
   if (!ok) Serial.println("[matter] setpoint rejected");
 }
 
+// CHIP treats the Wi-Fi station as "enabled" whenever the radio is in STA mode
+// and then calls esp_wifi_connect() itself on every disconnect, while our own
+// manager (net.cpp) is also connecting. The two fight ("sta is connecting",
+// NO_AP_FOUND/STA_LEAVING forever). Our manager owns the station, except when
+// Matter's commissioned Wi-Fi is the only connection.
+static void matterStationOwner(bool matterOwns) {
+#if CHIP_DEVICE_CONFIG_ENABLE_WIFI_STATION
+  static int current = -1;
+  if (current == (int)matterOwns) return;
+  current = matterOwns;
+  chip::DeviceLayer::PlatformMgr().LockChipStack();
+  chip::DeviceLayer::ConnectivityMgr().SetWiFiStationMode(
+      matterOwns ? chip::DeviceLayer::ConnectivityManager::kWiFiStationMode_Enabled
+                 : chip::DeviceLayer::ConnectivityManager::kWiFiStationMode_ApplicationControlled);
+  chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  Serial.printf("[wifi] Wi-Fi station is managed by %s\r\n", matterOwns ? "Matter" : "the thermostat");
+#endif
+}
+
 static void matterSetup() {
   matterHeat = config.heatEnabled;
   if (matterHeat) {
@@ -326,6 +345,7 @@ static void matterSetup() {
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
   Serial.println("[wifi] Matter told the setup hotspot is ours");
 #endif
+  matterStationOwner(false);
   matterPushSettings();  // local settings (from flash) are the truth at boot
   matterSyncUntil = millis() + 15000;
 
@@ -345,7 +365,9 @@ static void matterPoll(uint32_t now) {
 
   // With no saved networks of our own, Matter's commissioned Wi-Fi is the
   // connection; don't let the Wi-Fi manager fight it with a hotspot.
-  net::setExternallyManaged(Matter.isDeviceCommissioned() && config.wifi.empty());
+  const bool matterWifi = Matter.isDeviceCommissioned() && config.wifi.empty();
+  net::setExternallyManaged(matterWifi);
+  matterStationOwner(matterWifi);
   if (!Matter.isDeviceCommissioned()) matterBleAdvertising(config.bleOn && !net::connected());
 
   if ((int32_t)(now - matterSyncUntil) < 0 || !matterSynced) {
@@ -1002,6 +1024,9 @@ void setup() {
   if (matterRun) {
     net::prepare();
     matterSetup();
+    Serial.printf("[heap] after Matter start: internal free=%u largest=%u\r\n",
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
   } else {
     Serial.println("[matter] Matter is switched off in Settings > Security");
   }

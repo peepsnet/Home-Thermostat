@@ -2,6 +2,11 @@
 
 ## 0.1.2 (unreleased)
 
+- Fix Wi-Fi never connecting with Matter on (endless NO_AP_FOUND / "sta is connecting"):
+  Matter's Wi-Fi manager and the thermostat's both tried to connect. The
+  thermostat now owns the station unless Matter's commissioned Wi-Fi is the only
+  connection. Logs free heap right after Matter starts.
+
 - Settings > Security (web) and Settings > Wireless & security (touchscreen):
   individual switches for Wi-Fi, setup hotspot, Bluetooth, Matter, web page,
   MQTT, mDNS, update check, clock sync and serial setup, plus "Require web
