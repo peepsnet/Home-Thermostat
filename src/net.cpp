@@ -55,7 +55,14 @@ bool wifiOff = false;    // Wi-Fi switched off in Settings > Security
 // change it under us, which makes softAP() fail with ESP_ERR_WIFI_MODE. So a
 // failed start is retried from loop() instead of being reported as success.
 void startAp() {
-  if (ap || external || wifiOff || apExpired || !apAllowed) return;
+  if (ap || external || wifiOff || apExpired || !apAllowed) {
+    static uint32_t lastNote = 0;
+    if (!ap && !apAllowed && (lastNote == 0 || millis() - lastNote > 60000)) {
+      lastNote = millis() | 1;
+      Serial.println("[wifi] Setup hotspot not started: switched off in Settings > Security");
+    }
+    return;
+  }
   apWanted = true;
   apTriedAt = millis();
   apLastClient = apTriedAt;
@@ -152,6 +159,7 @@ void begin(const AppConfig& cfg) {
 void reconfigure(const AppConfig& cfg) {
   if (wifiOff) return;
   apAllowed = cfg.apOn;
+  Serial.printf("[wifi] Setup hotspot setting: %s\r\n", apAllowed ? "on" : "off");
   ntpAllowed = cfg.ntpOn;
   mdnsAllowed = cfg.mdnsOn;
   if (!apAllowed) stopAp();
