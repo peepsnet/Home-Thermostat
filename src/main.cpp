@@ -72,7 +72,7 @@ static void matterBleAdvertising(bool on) {
   chip::DeviceLayer::PlatformMgr().LockChipStack();
   chip::DeviceLayer::ConnectivityMgr().SetBLEAdvertisingEnabled(on);
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
-  Serial.printf("[matter] Bluetooth pairing %s\r\n", on ? "on" : "off (pair over Wi-Fi)");
+  Serial.printf("[matter] Bluetooth pairing %s\r\n", on ? "on" : "off");
 }
 // Matter's Bluetooth (NimBLE) stack keeps tens of kB of internal RAM until it
 // is shut down. Once the thermostat is paired it is only needed again after a
@@ -84,8 +84,9 @@ static void matterBleAdvertising(bool on) {
 static void matterBleRelease(uint32_t now) {
   static bool done = false;
   if (done || now < 45000UL) return;
-  // Paired, or on our own Wi-Fi where pairing happens over the network anyway.
-  if (!Matter.isDeviceCommissioned() && !net::connected()) return;
+  // Only once paired. An unpaired device keeps Bluetooth: Home Assistant's phone
+  // app (and most controllers) commission over Bluetooth, so it must stay up.
+  if (!Matter.isDeviceCommissioned()) return;
   done = true;
   const size_t freeBefore = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   const size_t bigBefore = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -392,7 +393,7 @@ static void matterPoll(uint32_t now) {
   net::setExternallyManaged(matterWifi);
   matterStationOwner(matterWifi);
   matterBleRelease(now);
-  if (!Matter.isDeviceCommissioned()) matterBleAdvertising(config.bleOn && !net::connected());
+  if (!Matter.isDeviceCommissioned()) matterBleAdvertising(config.bleOn);
 
   if ((int32_t)(now - matterSyncUntil) < 0 || !matterSynced) {
     mPendMode = mPendCool = mPendHeat = false;  // start-up noise, not a user
