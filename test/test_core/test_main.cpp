@@ -134,6 +134,20 @@ void test_stale_sensor_shuts_off() {
   TEST_ASSERT_FALSE(o.g);  // no overrun on fault
 }
 
+void test_fault_turns_fan_off_too() {
+  uint32_t t;
+  Controller c = runningCooler(t);
+  c.setFanAlwaysOn(true);
+  TEST_ASSERT_TRUE(c.tick(t).g);
+  const Outputs o = c.tick(t + 30 * 1000 + 1);
+  TEST_ASSERT_TRUE(c.sensorFault());
+  TEST_ASSERT_FALSE(o.y);
+  TEST_ASSERT_FALSE(o.w);
+  TEST_ASSERT_FALSE(o.g);
+  c.setMode(Mode::FanOnly);
+  TEST_ASSERT_FALSE(c.tick(t + 31 * 1000).g);
+}
+
 void test_out_of_range_reading_is_fault() {
   uint32_t t;
   Controller c = runningCooler(t);
@@ -335,6 +349,7 @@ int main(int, char**) {
   RUN_TEST(test_fan_overrun);
   RUN_TEST(test_mode_off_stops_immediately);
   RUN_TEST(test_stale_sensor_shuts_off);
+  RUN_TEST(test_fault_turns_fan_off_too);
   RUN_TEST(test_out_of_range_reading_is_fault);
   RUN_TEST(test_heat_disabled_by_default);
   RUN_TEST(test_auto_mode_heat_and_cool_never_together);
