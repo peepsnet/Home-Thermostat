@@ -92,8 +92,8 @@ static void matterBleRelease(uint32_t now) {
   chip::DeviceLayer::PlatformMgr().LockChipStack();
   chip::DeviceLayer::Internal::BLEMgr().Shutdown();
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
-  Serial.printf("[heap] Bluetooth stack shut down (paired): internal free %u -> %u (the memory may take a moment to return), largest block %u -> %u\r\n",
-                (unsigned)freeBefore, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)bigBefore,
+  Serial.printf("[heap] Bluetooth stack shut down (%s): internal free %u -> %u (the memory may take a moment to return), largest block %u -> %u\r\n",
+                Matter.isDeviceCommissioned() ? "paired" : "not paired, on Wi-Fi", (unsigned)freeBefore, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)bigBefore,
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 }
 static MatterThermostat matterStat;
