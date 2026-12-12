@@ -27,8 +27,8 @@ table{width:100%;border-collapse:collapse}td{padding:4px 6px 4px 0;vertical-alig
 .muted{color:var(--muted)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .chip{background:var(--chip);border-radius:99px;padding:3px 10px;font-size:.85rem}
 .chip.cool{color:var(--cool)}.chip.heat{color:var(--heat)}.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}
-.seg{display:flex;background:var(--chip);border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
-.seg button{flex:1;border:0;background:none;padding:9px 6px;border-radius:8px;font:inherit;color:var(--text);cursor:pointer;min-width:58px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));background:var(--chip);border-radius:10px;padding:3px;gap:3px}
+.seg button{border:0;background:none;padding:9px 6px;border-radius:8px;font:inherit;color:var(--text);cursor:pointer;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .seg button.on{background:var(--card);font-weight:600;box-shadow:0 1px 2px #0002}
 .sp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .spc{border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
