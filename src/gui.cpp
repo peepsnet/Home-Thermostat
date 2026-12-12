@@ -39,7 +39,7 @@ lv_display_t* disp = nullptr;
 uint8_t* drawBuf = nullptr;
 int scrW = DISP_W, scrH = DISP_H;  // logical screen size, swapped when rotated 90/270
 uint8_t appliedRot = 0;        // rotation the screen is showing now (0-3)
-constexpr int BUF_LINES = 20;  // internal DMA RAM is shared with Wi-Fi, TLS and Matter
+constexpr int BUF_LINES = 12;  // internal DMA RAM is shared with Wi-Fi, TLS and Matter
 
 // Colours
 constexpr uint32_t C_BG = 0x101418, C_CARD = 0x1E252C, C_TEXT = 0xE8ECEF, C_DIM = 0x8A949E;
