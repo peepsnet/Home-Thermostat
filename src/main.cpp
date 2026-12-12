@@ -397,7 +397,10 @@ static void matterPoll(uint32_t now) {
   chip::DeviceLayer::PlatformMgr().LockChipStack();
   const bool commissioning = chip::Server::GetInstance().GetFailSafeContext().IsFailSafeArmed();
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
-  const bool matterWifi = commissioning || (Matter.isDeviceCommissioned() && config.wifi.empty());
+  // Unpaired, within the pairing hold: Matter owns the station the whole time, so
+  // the ownership does not flip (each flip reconfigures Wi-Fi mid-pairing).
+  const bool pairingHold = !Matter.isDeviceCommissioned() && config.bleOn && now < 600000UL;
+  const bool matterWifi = commissioning || pairingHold || (Matter.isDeviceCommissioned() && config.wifi.empty());
   net::setExternallyManaged(matterWifi);
   matterStationOwner(matterWifi);
   matterBleRelease(now);
