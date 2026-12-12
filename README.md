@@ -80,11 +80,11 @@ sensor can also use the SHT31 instead of the DS18B20.
 * Or upload an `-ota.bin` file on the same page.
 * The web flasher asks for your Wi-Fi network right after flashing (Improv).
 
-## Home Assistant
+## Home Assistant and MQTT
 
 * **Matter** (Matter build): add the thermostat in HA's Matter integration (or
   Apple/Google Home) with the pairing code on the System tab.
-* **MQTT** (both builds, optional): enable it on Settings → Home Assistant. The
+* **MQTT** (both builds, optional): enable it on Settings → MQTT. The
   thermostat publishes HA discovery for a climate entity (off/cool/heat/auto/
   fan-only, fan auto/on, heat and cool setpoints, current action) and a
   sensor-fault binary sensor.

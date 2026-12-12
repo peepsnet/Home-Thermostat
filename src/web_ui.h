@@ -107,7 +107,7 @@ progress{width:100%}
   <button type="button" data-g="equip" class="on">Equipment</button><button type="button" data-g="comfort">Comfort</button>
   <button type="button" data-g="sched">Schedule</button><button type="button" data-g="alerts">Alerts</button>
   <button type="button" data-g="display">Display</button><button type="button" data-g="net">Time</button>
-  <button type="button" data-g="integ">Home Assistant</button><button type="button" data-g="security">Security</button><button type="button" data-g="wifi">Wi-Fi</button></div>
+  <button type="button" data-g="integ">MQTT</button><button type="button" data-g="security">Security</button><button type="button" data-g="wifi">Wi-Fi</button></div>
  <form id="sf">
  <div class="card" data-g="equip"><h2>Equipment</h2>
   <label><input type="checkbox" name="heatEnabled">Heat installed (W wire)</label>
@@ -178,7 +178,7 @@ progress{width:100%}
   <div class="row"><input type="datetime-local" id="mtime" style="max-width:230px"><button type="button" class="btn sec" id="mnow">Use this device's time</button><button type="button" class="btn" id="mset">Set time</button></div>
   <p class="hint">For when no time server can be reached. The thermostat has no battery-backed clock, so a manual time lasts only until it restarts or loses power. It is used for schedules meanwhile, and a time server takes over automatically as soon as one is reachable. Enter the time in the thermostat's time zone chosen above.</p>
  </div>
- <div class="card" data-g="integ"><h2>Home Assistant (MQTT)</h2>
+ <div class="card" data-g="integ"><h2>MQTT</h2>
   <p class="hint">Optional. Matter already works with Home Assistant's Matter integration; MQTT adds the fan setting and works without a Matter server.</p>
   <p class="hint">Turn MQTT on or off under Security &gt; Wireless and services.</p>
   <div class="f"><div><label>Broker host</label><input name="mqttHost" placeholder="homeassistant.local" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
@@ -195,7 +195,7 @@ progress{width:100%}
   <div><label><input type="checkbox" name="bleOn">Bluetooth (Matter pairing) *</label></div>
   <div><label><input type="checkbox" name="matterOn" class="nw">Matter (Apple Home, Google Home, Home Assistant's Matter integration) *</label></div>
   <div><label><input type="checkbox" name="webOn" class="nw">This web page, captive portal and firmware upload *</label></div>
-  <div><label><input type="checkbox" name="mqttEnabled" class="nw">Home Assistant via MQTT (broker settings are in the Home Assistant section; separate from Matter)</label></div>
+  <div><label><input type="checkbox" name="mqttEnabled" class="nw">MQTT (broker settings are in the MQTT section; separate from Matter)</label></div>
   <div><label><input type="checkbox" name="mdnsOn" class="nw">mDNS name (thermostat.local) *</label></div>
   <div><label><input type="checkbox" name="updateCheck" class="nw">Check GitHub for updates once a day</label></div>
   <div><label><input type="checkbox" name="ntpOn" class="nw">Clock sync (NTP) *</label></div>
