@@ -129,6 +129,13 @@ void startNtp() {
   Serial.printf("[time] NTP: %s %s %s\r\n", s[0] ? s[0] : "pool.ntp.org", s[1] ? s[1] : "", s[2] ? s[2] : "");
 }
 
+static bool held = false;
+void hold(bool on) {
+  if (held == on) return;
+  held = on;
+  Serial.printf("[wifi] Wi-Fi %s for Matter pairing\r\n", on ? "held back" : "released");
+}
+
 void prepare() {
   // Bring the Arduino Wi-Fi driver (and its default netifs) up in plain STA
   // mode, without starting any hotspot. Arduino creates the default Wi-Fi
@@ -199,7 +206,7 @@ void reconfigure(const AppConfig& cfg) {
   netIdx = 0;
   state = nets.empty() ? State::Waiting : State::Idle;
   stateAt = millis();
-  if (nets.empty()) startAp();
+  if (nets.empty() && !held) startAp();
 }
 
 void setExternallyManaged(bool on) {
@@ -214,7 +221,7 @@ void restartAp() {
 }
 
 void loop(uint32_t now) {
-  if (wifiOff) return;
+  if (wifiOff || held) return;
   if (ap) {
     dns.processNextRequest();
     if (WiFi.softAPgetStationNum() > 0) apLastClient = now;

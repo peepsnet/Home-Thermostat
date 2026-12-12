@@ -11,6 +11,8 @@ namespace net {
 
 // Call before Matter.begin(): initialises Wi-Fi in STA mode, no hotspot.
 void prepare();
+// Hold: do not connect or start the hotspot (Matter owns Wi-Fi while pairing).
+void hold(bool on);
 void begin(const AppConfig& cfg);
 void loop(uint32_t nowMs);
 

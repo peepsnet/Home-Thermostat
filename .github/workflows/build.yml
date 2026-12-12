@@ -58,6 +58,11 @@ jobs:
         with:
           name: firmware
           path: dist/*.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elf
+          path: .pio/build/*/firmware.elf
+          if-no-files-found: warn
 
   release:
     needs: build
