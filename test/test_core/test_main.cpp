@@ -144,8 +144,8 @@ void test_fault_turns_fan_off_too() {
   TEST_ASSERT_FALSE(o.y);
   TEST_ASSERT_FALSE(o.w);
   TEST_ASSERT_FALSE(o.g);
-  c.setMode(Mode::FanOnly);
-  TEST_ASSERT_FALSE(c.tick(t + 31 * 1000).g);
+  c.setMode(Mode::FanOnly);  // explicit fan-only needs no sensor
+  TEST_ASSERT_TRUE(c.tick(t + 31 * 1000).g);
 }
 
 void test_out_of_range_reading_is_fault() {

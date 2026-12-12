@@ -155,10 +155,10 @@ Outputs Controller::tick(uint32_t nowMs) {
   o.g = o.y || (o.w && s_.fanWithHeat) || mode_ == Mode::FanOnly || overrun ||
         (fanAlwaysOn_ && mode_ != Mode::Off);
 
-  // A sensor fault means every output is off, the fan included (even when
-  // the fan is set to "on" or the mode is fan-only): nothing runs unattended
-  // on a reading we can't trust.
-  if (fault_) o.g = false;
+  // A sensor fault turns off every output that depends on the room
+  // temperature, including a fan that is merely set to "on" in heat/cool/auto.
+  // Fan-only mode is an explicit request that needs no sensor, so it stays.
+  if (fault_ && mode_ != Mode::FanOnly) o.g = false;
 
   // Hard interlock: never call heat and cool at the same time.
   if (o.y && o.w) {
