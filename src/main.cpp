@@ -59,6 +59,7 @@ static void tlsFree(void* p) { heap_caps_free(p); }  // works for either heap
 #include <Matter.h>
 #include <platform/CHIPDeviceLayer.h>
 #include <platform/internal/BLEManager.h>
+#include <app/server/Server.h>
 
 // Bluetooth and Wi-Fi share one radio. While Matter advertises over
 // Bluetooth for pairing, Wi-Fi gets only part of the airtime, so the web page
@@ -389,7 +390,14 @@ static void matterPoll(uint32_t now) {
 
   // With no saved networks of our own, Matter's commissioned Wi-Fi is the
   // connection; don't let the Wi-Fi manager fight it with a hotspot.
-  const bool matterWifi = Matter.isDeviceCommissioned() && config.wifi.empty();
+  // While a controller is commissioning (fail-safe armed) it hands us a Wi-Fi
+  // network over Bluetooth and Matter connects to it itself. Our own Wi-Fi
+  // manager must stand down meanwhile, or it reconnects to its saved network
+  // and the commissioning times out.
+  chip::DeviceLayer::PlatformMgr().LockChipStack();
+  const bool commissioning = chip::Server::GetInstance().GetFailSafeContext().IsFailSafeArmed();
+  chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  const bool matterWifi = commissioning || (Matter.isDeviceCommissioned() && config.wifi.empty());
   net::setExternallyManaged(matterWifi);
   matterStationOwner(matterWifi);
   matterBleRelease(now);
