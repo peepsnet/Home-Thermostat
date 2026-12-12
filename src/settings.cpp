@@ -94,7 +94,8 @@ void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["dayStartMin"] = c.dayStartMin;
   o["nightStartMin"] = c.nightStartMin;
   o["lightSensor"] = c.lightSensor;
-  o["lightOffsetPct"] = c.lightOffsetPct;
+  o["lightSensitivity"] = c.lightSensitivity;
+  o["maxBrightness"] = c.maxBrightness;
   o["minBrightness"] = c.minBrightness;
 
   o["mqttEnabled"] = c.mqttEnabled;
@@ -269,8 +270,10 @@ bool mergeImpl(AppConfig& cfg, JsonObjectConst in, String& err, bool lenient) {
   c.u("dayStartMin", n.dayStartMin, 0, 1439);
   c.u("nightStartMin", n.nightStartMin, 0, 1439);
   c.b("lightSensor", n.lightSensor);
-  c.u("lightOffsetPct", n.lightOffsetPct, 0, 100);
+  c.u("lightSensitivity", n.lightSensitivity, 0, 100);
   c.u("minBrightness", n.minBrightness, 1, 100);
+  c.u("maxBrightness", n.maxBrightness, 1, 100);
+  if (n.maxBrightness < n.minBrightness) n.maxBrightness = n.minBrightness;
 
   c.b("mqttEnabled", n.mqttEnabled);
   c.s("mqttHost", n.mqttHost, 0, 63);

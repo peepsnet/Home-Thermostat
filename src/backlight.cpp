@@ -2,6 +2,7 @@
 
 #include <time.h>
 
+#include "AutoBrightness.h"
 #include "board.h"
 #include "config.h"
 
@@ -12,6 +13,7 @@ uint8_t current = 100;
 float smoothed = 100.0f;
 int ambient = -1;
 float ambientFiltered = -1.0f;
+autobright::State autoSt;
 uint32_t lastUpdate = 0;
 uint32_t wakeUntil = 0;
 uint8_t cap = 0;  // 0 = no cap
@@ -39,7 +41,8 @@ void write(uint8_t pct) {
 uint8_t target(const AppConfig& cfg, bool timeValid, int minuteOfDay, int ambientPct) {
   int t;
   if (cfg.lightSensor && ambientPct >= 0) {
-    t = ambientPct + cfg.lightOffsetPct;
+    // Stateless version (the loop uses the smoothed one in AutoBrightness.h).
+    return (uint8_t)(autobright::curve((float)ambientPct, cfg.minBrightness, cfg.maxBrightness, cfg.lightSensitivity) + 0.5f);
   } else if (timeValid) {
     t = inDay(minuteOfDay, cfg.dayStartMin, cfg.nightStartMin) ? cfg.dayBrightness
                                                                : cfg.nightBrightness;
@@ -85,11 +88,21 @@ void loop(uint32_t now, const AppConfig& cfg, bool timeValid) {
     struct tm tmv;
     if (getLocalTime(&tmv, 0)) minute = tmv.tm_hour * 60 + tmv.tm_min;
   }
-  uint8_t want = target(cfg, timeValid, minute, ambient);
-  if (wakeUntil && (int32_t)(wakeUntil - now) > 0) want = 100;
+  const bool autoMode = cfg.lightSensor && lightPin >= 0 && ambientFiltered >= 0;
+  const bool waking = wakeUntil && (int32_t)(wakeUntil - now) > 0;
+  uint8_t want;
+  if (autoMode) {
+    // Averaged, hysteresis-held, slowly faded level; the fade is done inside.
+    const float lvl = autobright::update(autoSt, ambientFiltered, cfg.minBrightness, cfg.maxBrightness,
+                                         cfg.lightSensitivity);
+    want = (uint8_t)(lvl + 0.5f);
+  } else {
+    want = target(cfg, timeValid, minute, ambient);
+    autoSt = autobright::State();  // restart cleanly if auto is re-enabled
+  }
+  if (waking) want = 100;
   if (cap && want > cap) want = cap;
 
-  // Fade towards the target (~1.5 s to settle).
   smoothed += (want - smoothed) * 0.25f;
   const uint8_t out = (uint8_t)(smoothed + 0.5f);
   if (out != current) {

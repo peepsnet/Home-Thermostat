@@ -99,9 +99,10 @@ struct AppConfig {
   uint16_t screensaverMin = 10;    // minutes idle before the floating-clock screensaver, 0 = off
   uint16_t dayStartMin = 7 * 60;   // minutes after midnight
   uint16_t nightStartMin = 22 * 60;
-  bool lightSensor = false;        // use ambient light sensor instead of schedule
-  uint8_t lightOffsetPct = 20;     // keep brightness this far above ambient
-  uint8_t minBrightness = 5;       // never dimmer than this
+  bool lightSensor = false;        // auto-brightness: follow the ambient light sensor instead of the schedule
+  uint8_t lightSensitivity = 50;   // 0-100: higher = brighter screen in dim rooms
+  uint8_t minBrightness = 5;       // auto-brightness floor
+  uint8_t maxBrightness = 100;     // auto-brightness ceiling
 
   // --- MQTT / Home Assistant -------------------------------------------------
   bool mqttEnabled = false;

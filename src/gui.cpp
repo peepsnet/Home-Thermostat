@@ -741,6 +741,7 @@ void refreshHome() {
 
 // --- Settings -----------------------------------------------------------------
 lv_obj_t *lRotBtn, *lSaverBtn;
+lv_obj_t *swAuto, *slMin, *slMax, *slSens, *lMinVal, *lMaxVal, *lSensVal;
 lv_obj_t *swSched, *holdBm, *swUnits, *slDay, *slNight, *lDayVal, *lNightVal, *lInfo, *lMatterBtn;
 lv_obj_t *lMenuIp, *lSchedLine, *lUpdStatus, *barUpd, *btnUpdCheck, *btnUpdInstall;
 
@@ -748,6 +749,10 @@ const char* holdMap[] = {"Follow", "Next", "Perm", ""};
 
 void schedCb(lv_event_t* e) {
   app::cfg().scheduleEnabled = lv_obj_has_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED);
+  app::configChanged();
+}
+void autoBrightCb(lv_event_t* e) {
+  app::cfg().lightSensor = lv_obj_has_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED);
   app::configChanged();
 }
 void unitsCb(lv_event_t* e) {
@@ -760,13 +765,22 @@ void holdCb(lv_event_t* e) {
 }
 void brightMoveCb(lv_event_t* e) {
   lv_obj_t* s = (lv_obj_t*)lv_event_get_target(e);
-  setText(s == slDay ? lDayVal : lNightVal, String(lv_slider_get_value(s)) + "%");
+  lv_obj_t* l = s == slDay ? lDayVal : s == slNight ? lNightVal : s == slMin ? lMinVal : s == slMax ? lMaxVal : lSensVal;
+  setText(l, String(lv_slider_get_value(s)) + (s == slSens ? "" : "%"));
 }
 void brightDoneCb(lv_event_t* e) {
   lv_obj_t* s = (lv_obj_t*)lv_event_get_target(e);
   const uint8_t v = (uint8_t)lv_slider_get_value(s);
-  if (s == slDay) app::cfg().dayBrightness = v;
-  else app::cfg().nightBrightness = v;
+  AppConfig& c = app::cfg();
+  if (s == slDay) c.dayBrightness = v;
+  else if (s == slNight) c.nightBrightness = v;
+  else if (s == slMin) {
+    c.minBrightness = v;
+    if (c.maxBrightness < v) c.maxBrightness = v;
+  } else if (s == slMax) {
+    c.maxBrightness = v;
+    if (c.minBrightness > v) c.minBrightness = v;
+  } else c.lightSensitivity = v;
   app::configChanged();
 }
 void openWifiCb(lv_event_t*);
@@ -895,7 +909,15 @@ void buildDisplay() {
   lSaverBtn = lv_obj_get_child(sb, 0);
   brightRow(col, "Day brightness", &slDay, &lDayVal);
   brightRow(col, "Night brightness", &slNight, &lNightVal);
-  lv_obj_t* h = label(col, "Day and night start times are set on the web page.", &lv_font_montserrat_12, C_DIM);
+  r = row(col, "Auto-brightness");
+  swAuto = lv_switch_create(r);
+  lv_obj_align(swAuto, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_add_event_cb(swAuto, autoBrightCb, LV_EVENT_VALUE_CHANGED, nullptr);
+  brightRow(col, "Auto: minimum", &slMin, &lMinVal);
+  brightRow(col, "Auto: maximum", &slMax, &lMaxVal);
+  brightRow(col, "Auto: sensitivity", &slSens, &lSensVal);
+  lv_slider_set_range(slSens, 0, 100);
+  lv_obj_t* h = label(col, "Auto-brightness follows the light sensor; day and night brightness apply when it is off. Day and night start times are set on the web page.", &lv_font_montserrat_12, C_DIM);
   lv_obj_set_width(h, lv_pct(100));
   lv_label_set_long_mode(h, LV_LABEL_LONG_WRAP);
 }
@@ -990,6 +1012,15 @@ void refreshSettings() {
   } else if (s == scrDisplay) {
     setSw(swUnits, cfg.unitsF);
     setText(lSaverBtn, cfg.screensaverMin ? String(cfg.screensaverMin) + " min" : String("Off"));
+    setSw(swAuto, cfg.lightSensor);
+    auto syncSlider = [](lv_obj_t* sl, lv_obj_t* lab, int v, const char* unit) {
+      if (lv_obj_has_state(sl, LV_STATE_PRESSED)) return;
+      lv_slider_set_value(sl, v, LV_ANIM_OFF);
+      setText(lab, String(v) + unit);
+    };
+    syncSlider(slMin, lMinVal, cfg.minBrightness, "%");
+    syncSlider(slMax, lMaxVal, cfg.maxBrightness, "%");
+    syncSlider(slSens, lSensVal, cfg.lightSensitivity, "");
     // Don't fight a finger that is dragging a slider.
     if (!lv_obj_has_state(slDay, LV_STATE_PRESSED)) {
       lv_slider_set_value(slDay, cfg.dayBrightness, LV_ANIM_OFF);

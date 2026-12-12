@@ -152,10 +152,11 @@ progress{width:100%}
   <div><label>Screensaver after (min idle, 0 = off)</label><input name="screensaverMin" type="number" min="0" max="240" step="1"></div>
   <div><label>Day starts</label><input name="dayStart" type="time"></div>
   <div><label>Night starts</label><input name="nightStart" type="time"></div>
-  <div><label><input type="checkbox" name="lightSensor">Use the light sensor instead</label>
+  <div><label><input type="checkbox" name="lightSensor">Auto-brightness (follow the light sensor; day/night brightness is used when off)</label>
    <p class="hint" id="ambient"></p></div>
-  <div><label>Brightness above room light (%)</label><input name="lightOffsetPct" type="number" min="0" max="100"></div>
-  <div><label>Never dimmer than (%)</label><input name="minBrightness" type="number" min="1" max="100"></div>
+  <div><label>Auto: minimum brightness (%)</label><input name="minBrightness" type="number" min="1" max="100"></div>
+  <div><label>Auto: maximum brightness (%)</label><input name="maxBrightness" type="number" min="1" max="100"></div>
+  <div><label>Auto: sensitivity (higher = brighter in dim rooms)</label><input name="lightSensitivity" type="range" min="0" max="100"></div>
  </div></div>
  <div class="card" data-g="net"><h2>Clock</h2>
   <label>Time zone</label><select name="tzSel">
@@ -446,7 +447,7 @@ async function loadSettings(){try{CFG=await api('/api/settings');const f=$('#sf'
  f.awayHeat.value=T(CFG.awayHeatC);f.awayCool.value=T(CFG.awayCoolC);
  f.freezeProtect.checked=CFG.freezeProtect;f.freeze.value=T(CFG.freezeC);f.longRunAlertMin.value=CFG.longRunAlertMin;
  f.filterHours.value=CFG.filterHours;$('#dsOpt').hidden=$('#dsOpt').disabled=!CFG.hasDs18b20;f.tempSource.value=CFG.hasDs18b20?String(CFG.tempSource):'1';f.updateCheck.checked=CFG.updateCheck;
- f.lightSensor.checked=CFG.lightSensor;f.lightOffsetPct.value=CFG.lightOffsetPct;f.minBrightness.value=CFG.minBrightness;
+ f.lightSensor.checked=CFG.lightSensor;f.lightSensitivity.value=CFG.lightSensitivity;f.minBrightness.value=CFG.minBrightness;f.maxBrightness.value=CFG.maxBrightness;
  const known=[...f.tzSel.options].some(o=>o.value===CFG.timezone);f.tzSel.value=known?CFG.timezone:'custom';
  f.timezone.value=CFG.timezone;f.timezone.hidden=known;
  [0,1,2].forEach(i=>f['ntp'+i].value=(CFG.ntp||[])[i]||'');
@@ -467,7 +468,7 @@ $('#sf').onsubmit=async e=>{e.preventDefault();const f=e.target,uF=f.unitsF.valu
   deadbandC:c(+f.deadband.value),hysteresisC:c(+f.hysteresis.value),sensorOffsetC:c(+f.offset.value),
   minOffS:Math.round(+f.minOffMin.value*60),minOnS:Math.round(+f.minOnMin.value*60),fanOverrunS:+f.fanOverrunS.value,
   dayBrightness:+f.dayBrightness.value,nightBrightness:+f.nightBrightness.value,screensaverMin:+f.screensaverMin.value,dayStartMin:mh(f.dayStart.value),nightStartMin:mh(f.nightStart.value),
-  lightSensor:f.lightSensor.checked,lightOffsetPct:+f.lightOffsetPct.value,minBrightness:+f.minBrightness.value,
+  lightSensor:f.lightSensor.checked,lightSensitivity:+f.lightSensitivity.value,minBrightness:+f.minBrightness.value,maxBrightness:+f.maxBrightness.value,
   timezone:f.tzSel.value==='custom'?f.timezone.value:f.tzSel.value,ntp:[f.ntp0.value,f.ntp1.value,f.ntp2.value],
   mqttEnabled:f.mqttEnabled.checked,mqttHost:f.mqttHost.value,mqttPort:+f.mqttPort.value,mqttUser:f.mqttUser.value,
   mqttBaseTopic:f.mqttBaseTopic.value,mqttDiscoveryPrefix:f.mqttDiscoveryPrefix.value,hostname:f.hostname.value};

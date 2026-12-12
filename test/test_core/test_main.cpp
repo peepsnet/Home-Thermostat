@@ -1,6 +1,7 @@
 // Host-side tests for the control logic: `pio test -e native`
 #include <unity.h>
 
+#include "AutoBrightness.h"
 #include "ThermoCore.h"
 
 using namespace thermo;
@@ -339,6 +340,67 @@ void test_snap_half_degrees() {
   TEST_ASSERT_FLOAT_WITHIN(0.0001f, c, snapC(c, true));
 }
 
+
+// --- Auto-brightness curve ---------------------------------------------------
+void test_ab_endpoints_and_range() {
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 10, autobright::curve(0, 10, 90, 50));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 90, autobright::curve(100, 10, 90, 50));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 90, autobright::curve(250, 10, 90, 50));  // clamped
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 10, autobright::curve(-5, 10, 90, 50));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 40, autobright::curve(70, 40, 20, 50));   // max < min -> min
+}
+void test_ab_monotonic() {
+  for (int sens = 0; sens <= 100; sens += 25) {
+    float prev = -1;
+    for (int s = 0; s <= 100; s++) {
+      const float v = autobright::curve((float)s, 5, 100, sens);
+      TEST_ASSERT_TRUE(v >= prev);
+      prev = v;
+    }
+  }
+}
+void test_ab_sensitivity_brightens_dim_room() {
+  const float low = autobright::curve(30, 5, 100, 20);
+  const float mid = autobright::curve(30, 5, 100, 50);
+  const float high = autobright::curve(30, 5, 100, 80);
+  TEST_ASSERT_TRUE(low < mid);
+  TEST_ASSERT_TRUE(mid < high);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 5 + 95 * 0.3f, mid);  // 50 = linear
+}
+void test_ab_room_vs_flashlight() {  // Don's readings: ~30 % room, ~85 % flashlight
+  const float room = autobright::curve(30, 10, 100, 60);
+  const float torch = autobright::curve(85, 10, 100, 60);
+  TEST_ASSERT_TRUE(torch - room > 30);
+  TEST_ASSERT_TRUE(room > 10 && torch < 100);
+}
+void test_ab_hysteresis_ignores_small_noise() {
+  autobright::State st;
+  for (int i = 0; i < 200; i++) autobright::update(st, 30, 5, 100, 50);
+  const float settled = st.shown;
+  for (int i = 0; i < 400; i++) autobright::update(st, i % 2 ? 31.0f : 29.0f, 5, 100, 50);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, settled, st.shown);
+}
+void test_ab_fade_is_gradual_and_converges() {
+  autobright::State st;
+  for (int i = 0; i < 200; i++) autobright::update(st, 20, 5, 100, 50);
+  float prev = st.shown;
+  float maxStep = 0;
+  for (int i = 0; i < 600; i++) {
+    const float v = autobright::update(st, 90, 5, 100, 50);
+    TEST_ASSERT_TRUE(v >= prev);
+    if (v - prev > maxStep) maxStep = v - prev;
+    prev = v;
+  }
+  TEST_ASSERT_TRUE(maxStep < 4.0f);  // never jumps
+  TEST_ASSERT_FLOAT_WITHIN(autobright::DEADBAND_PCT, autobright::curve(90, 5, 100, 50), prev);
+}
+void test_ab_respects_new_limits() {
+  autobright::State st;
+  for (int i = 0; i < 100; i++) autobright::update(st, 100, 5, 100, 50);
+  for (int i = 0; i < 400; i++) autobright::update(st, 100, 5, 60, 50);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 60, st.shown);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_boots_off_with_everything_open);
@@ -364,5 +426,12 @@ int main(int, char**) {
   RUN_TEST(test_millis_wraparound);
   RUN_TEST(test_clear_lockout_allows_start);
   RUN_TEST(test_snap_half_degrees);
+  RUN_TEST(test_ab_endpoints_and_range);
+  RUN_TEST(test_ab_monotonic);
+  RUN_TEST(test_ab_sensitivity_brightens_dim_room);
+  RUN_TEST(test_ab_room_vs_flashlight);
+  RUN_TEST(test_ab_hysteresis_ignores_small_noise);
+  RUN_TEST(test_ab_fade_is_gradual_and_converges);
+  RUN_TEST(test_ab_respects_new_limits);
   return UNITY_END();
 }
