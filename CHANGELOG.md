@@ -2,6 +2,9 @@
 
 ## 0.1.2 (unreleased)
 
+- Screensaver shows the local time above the temperature (12 h in °F, 24 h in °C,
+  like the Home screen). It floats with the rest; blank until the clock is set.
+
 - Auto-brightness: the light sensor reading is averaged over a few seconds, mapped
   through a gamma curve between a minimum and maximum brightness, held with a
   small hysteresis band and faded slowly so it doesn't flicker. New settings:

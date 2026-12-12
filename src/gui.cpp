@@ -281,7 +281,7 @@ lv_obj_t* scrMatter = nullptr;
 lv_obj_t* scrScan = nullptr;
 lv_obj_t* scrPass = nullptr;
 lv_obj_t* scrSaver = nullptr;
-lv_obj_t *saverBox = nullptr, *lSaverT = nullptr, *lSaverH = nullptr, *lSaverS = nullptr;
+lv_obj_t *saverBox = nullptr, *lSaverClk = nullptr, *lSaverT = nullptr, *lSaverH = nullptr, *lSaverS = nullptr;
 int saverX = 0, saverY = 0, saverDx = 1, saverDy = 1;
 constexpr uint32_t C_SAVER = 0x3A424A;  // dim gray on black: low burn-in
 constexpr uint8_t SAVER_BACKLIGHT = 8;  // % cap while the screensaver shows
@@ -306,6 +306,7 @@ void buildSaver() {
   lv_obj_set_flex_flow(saverBox, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(saverBox, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_remove_flag(saverBox, LV_OBJ_FLAG_SCROLLABLE);
+  lSaverClk = label(saverBox, "", &lv_font_montserrat_24, C_SAVER);
   lSaverT = label(saverBox, "--", &lv_font_montserrat_48, C_SAVER);
   lSaverH = label(saverBox, "", &lv_font_montserrat_16, C_SAVER);
   lSaverS = label(saverBox, "", &lv_font_montserrat_16, C_SAVER);
@@ -313,6 +314,16 @@ void buildSaver() {
 
 void saverText() {
   thermo::Controller& c = app::ctl();
+  String clk = "";  // local time, same 12/24 h convention as the Home screen; empty until the clock is set
+  if (net::timeValid()) {
+    time_t now = time(nullptr);
+    struct tm tmv;
+    localtime_r(&now, &tmv);
+    char b[16];
+    strftime(b, sizeof b, unitsF() ? "%I:%M %p" : "%H:%M", &tmv);
+    clk = (unitsF() && b[0] == '0') ? String(b + 1) : String(b);
+  }
+  setText(lSaverClk, clk);
   String t = "--";
   if (c.hasReading() && !c.sensorFault()) {
     char b[12];
