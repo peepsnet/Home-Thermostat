@@ -33,6 +33,10 @@ String ssid();
 int rssi();
 bool timeValid();
 
+// Set the clock by hand (local time in the configured zone). NTP still
+// overrides it on its next sync. Returns false for an out-of-range date.
+bool setManualTime(int year, int month, int day, int hour, int minute);
+
 // Async scan for the web UI. Returns true when results are ready, filling
 // `json` with [{ssid,rssi,secure}], else starts/continues a scan.
 bool scanResults(String& json);

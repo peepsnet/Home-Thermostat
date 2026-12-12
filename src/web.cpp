@@ -318,6 +318,15 @@ void handleUpdateUpload() {
   }
 }
 
+void handleSetTime() {
+  if (!authorized()) return;
+  JsonDocument d;
+  if (!parseBody(d)) return;
+  if (!net::setManualTime(d["year"] | 0, d["month"] | 0, d["day"] | 0, d["hour"] | -1, d["minute"] | -1))
+    return sendError(400, "invalid date or time");
+  sendOk();
+}
+
 void handleReboot() {
   if (!authorized()) return;
   sendOk();
@@ -407,6 +416,7 @@ void begin() {
   server.on("/api/backup", HTTP_GET, handleBackup);
   server.on("/api/restore", HTTP_POST, handleRestore);
   server.on("/api/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+  server.on("/api/time", HTTP_POST, handleSetTime);
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/api/factory-reset", HTTP_POST, handleFactoryReset);
   server.on("/api/matter/decommission", HTTP_POST, handleDecommission);
