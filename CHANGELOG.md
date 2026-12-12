@@ -2,6 +2,13 @@
 
 ## 0.1.2 (unreleased)
 
+- Auto-brightness: the light sensor reading is averaged over a few seconds, mapped
+  through a gamma curve between a minimum and maximum brightness, held with a
+  small hysteresis band and faded slowly so it doesn't flicker. New settings:
+  maximum brightness and a sensitivity slider (web Screen card and touchscreen
+  Display screen); the old "brightness above room light" offset is gone. With
+  auto off, day/night brightness applies as before; the screensaver cap still wins.
+
 - Fix Wi-Fi never connecting with Matter on (endless NO_AP_FOUND / "sta is connecting"):
   Matter's Wi-Fi manager and the thermostat's both tried to connect. The
   thermostat now owns the station unless Matter's commissioned Wi-Fi is the only
