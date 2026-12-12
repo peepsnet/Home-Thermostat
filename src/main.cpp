@@ -401,6 +401,7 @@ static void matterPoll(uint32_t now) {
   net::setExternallyManaged(matterWifi);
   matterStationOwner(matterWifi);
   matterBleRelease(now);
+  if (now >= 600000UL || Matter.isDeviceCommissioned()) net::hold(false);
   if (!Matter.isDeviceCommissioned()) matterBleAdvertising(config.bleOn);
 
   if ((int32_t)(now - matterSyncUntil) < 0 || !matterSynced) {
@@ -1057,6 +1058,8 @@ void setup() {
   if (matterRun) {
     net::prepare();
     matterSetup();
+    // Unpaired: let Matter own Wi-Fi so a controller can hand it the network (10 min).
+    net::hold(!Matter.isDeviceCommissioned() && config.bleOn);
     Serial.printf("[heap] after Matter start: internal free=%u largest=%u\r\n",
                   (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
