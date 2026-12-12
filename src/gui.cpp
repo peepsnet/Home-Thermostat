@@ -478,7 +478,7 @@ void buildHome() {
   scrHome = newScreen();
   lTime = label(scrHome, "", &lv_font_montserrat_14, C_DIM);
   lv_obj_set_pos(lTime, 8, 6);
-  // Status icons, top right: [update] [Wi-Fi] [Matter] [Home Assistant]
+  // Status icons, top right: [update] [Wi-Fi] [Matter] [MQTT]
   lv_obj_t* icons = lv_obj_create(scrHome);
   lv_obj_remove_style_all(icons);
   lv_obj_set_size(icons, LV_SIZE_CONTENT, 22);
@@ -517,7 +517,7 @@ void buildHome() {
   }
   lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
   lMatterIco = label(icons, "M", &lv_font_montserrat_14, C_DIM);  // Matter
-  lHa = label(icons, LV_SYMBOL_HOME, &lv_font_montserrat_14, C_DIM);  // Home Assistant (MQTT)
+  lHa = label(icons, LV_SYMBOL_HOME, &lv_font_montserrat_14, C_DIM);  // MQTT
 
   lTemp = label(scrHome, "--", &lv_font_montserrat_48);
   if (landscape()) lv_obj_align(lTemp, LV_ALIGN_TOP_LEFT, 20, 30);
@@ -1062,7 +1062,7 @@ void refreshSettings() {
     else info += "Wi-Fi not connected\n";
     info += "Name " + cfg.hostname;
     if (app::matterEnabled()) info += app::matterCommissioned() ? "\nMatter: paired" : "\nMatter: not paired";
-    if (cfg.mqttEnabled) info += mqtt::connected() ? "\nHome Assistant (MQTT): connected" : "\nHome Assistant (MQTT): not connected";
+    if (cfg.mqttEnabled) info += mqtt::connected() ? "\nMQTT: connected" : "\nMQTT: not connected";
     info += String("\nBuild ") + FW_COMMIT;
     setText(lInfo, info);
   }
@@ -1279,14 +1279,14 @@ struct WItem {
 };
 const WItem W_ITEMS[] = {
     {"Wi-Fi", &AppConfig::wifiOn, false, true,
-     "All network services stop: web page, Home Assistant, Matter, clock sync and updates."},
+     "All network services stop: web page, MQTT, Matter, clock sync and updates."},
     {"Setup hotspot", &AppConfig::apOn, true, false,
      "Without it, the thermostat can only be set up from this screen or the USB cable."},
     {"Bluetooth", &AppConfig::bleOn, false, true, "Matter pairing by Bluetooth stops working."},
     {"Matter", &AppConfig::matterOn, true, true, "Apple Home, Google Home and similar apps lose the thermostat."},
     {"Web page", &AppConfig::webOn, true, true,
      "The web page, its setup hotspot page and firmware upload stop. Settings are then changed here."},
-    {"Home Assistant (MQTT)", &AppConfig::mqttEnabled, true, false, nullptr},
+    {"MQTT", &AppConfig::mqttEnabled, true, false, nullptr},
     {"mDNS name", &AppConfig::mdnsOn, true, true, nullptr},
     {"Update check", &AppConfig::updateCheck, true, false, nullptr},
     {"Clock sync (NTP)", &AppConfig::ntpOn, true, true, "The clock and the schedule need it."},
