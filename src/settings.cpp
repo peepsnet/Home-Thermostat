@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include <LittleFS.h>
 #include <Preferences.h>
 
 #include "ThermoCore.h"
@@ -8,6 +9,20 @@ namespace settings {
 
 static const char* NS = "cfg";
 static const char* KEY = "json";
+// The configuration is a few KB of JSON. In NVS it needs one contiguous run of
+// entries in a single page, plus room for the new copy while the old one still
+// exists, in a 20 KB partition that Matter's fabric and key storage shares. It
+// ran out ("not enough space") and the save was lost. It lives in a file on
+// the flash filesystem now (written to a temp file and renamed, so a power cut
+// keeps the old copy); the NVS copy is only read once, to migrate, then erased.
+static const char* FILE_PATH = "/config.json";
+static const char* FILE_TMP = "/config.tmp";
+
+static bool fsReady() {
+  static int state = 0;  // 0 untried, 1 mounted, -1 failed
+  if (state == 0) state = LittleFS.begin(true) ? 1 : -1;  // true: format if never used
+  return state == 1;
+}
 
 void toJson(const AppConfig& c, JsonObject o, bool secrets) {
   o["heatEnabled"] = c.heatEnabled;
@@ -302,10 +317,21 @@ bool merge(AppConfig& cfg, JsonObjectConst in, String& err) {
 }
 
 void load(AppConfig& cfg) {
-  Preferences p;
-  p.begin(NS, true);
-  const String json = p.getString(KEY, "");
-  p.end();
+  String json;
+  if (fsReady()) {
+    File f = LittleFS.open(FILE_PATH, "r");
+    if (f) {
+      json = f.readString();
+      f.close();
+    }
+  }
+  const bool fromFile = !json.isEmpty();
+  if (!fromFile) {  // first boot after the move, or the file system is unusable
+    Preferences p;
+    p.begin(NS, true);
+    json = p.getString(KEY, "");
+    p.end();
+  }
   if (json.isEmpty()) return;
   JsonDocument doc;
   if (deserializeJson(doc, json)) {
@@ -314,6 +340,7 @@ void load(AppConfig& cfg) {
   }
   String err;
   mergeImpl(cfg, doc.as<JsonObjectConst>(), err, true);
+  if (!fromFile && fsReady() && save(cfg)) Serial.println("[settings] moved the configuration out of NVS");
 }
 
 bool save(const AppConfig& cfg) {
@@ -321,14 +348,41 @@ bool save(const AppConfig& cfg) {
   toJson(cfg, doc.to<JsonObject>(), true);
   String json;
   serializeJson(doc, json);
+  if (fsReady()) {
+    File f = LittleFS.open(FILE_TMP, "w");
+    if (f) {
+      const bool wrote = f.print(json) == json.length();
+      f.close();
+      if (wrote) {
+        LittleFS.remove(FILE_PATH);
+        if (LittleFS.rename(FILE_TMP, FILE_PATH)) {
+          // The old NVS copy is no longer needed: give its space back to Matter.
+          Preferences p;
+          if (p.begin(NS, false)) {
+            if (p.isKey(KEY)) p.remove(KEY);
+            p.end();
+          }
+          return true;
+        }
+      }
+      LittleFS.remove(FILE_TMP);
+    }
+    Serial.println("[settings] could not write the configuration file");
+    return false;
+  }
   Preferences p;
   p.begin(NS, false);
   const bool ok = p.putString(KEY, json) == json.length();
   p.end();
+  if (!ok) Serial.println("[settings] could not save the configuration (NVS full?)");
   return ok;
 }
 
 void factoryReset() {
+  if (fsReady()) {
+    LittleFS.remove(FILE_PATH);
+    LittleFS.remove(FILE_TMP);
+  }
   Preferences p;
   p.begin(NS, false);
   p.clear();
