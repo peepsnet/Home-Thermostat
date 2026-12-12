@@ -78,11 +78,14 @@ static void matterBleAdvertising(bool on) {
 // is shut down. Once the thermostat is paired it is only needed again after a
 // factory reset (and a reboot brings it back), so give that RAM back to the
 // heap a little after boot. This is the same shutdown CHIP does itself when a
-// pairing completes. Only done on a paired device: before the first pairing
-// the Bluetooth stack must stay.
+// pairing completes. Done on a paired device, or one that is on Wi-Fi
+// (then pairing goes over the network; see matterBleAdvertising). A device
+// that is not paired and has no Wi-Fi keeps Bluetooth for pairing.
 static void matterBleRelease(uint32_t now) {
   static bool done = false;
-  if (done || now < 45000UL || !Matter.isDeviceCommissioned()) return;
+  if (done || now < 45000UL) return;
+  // Paired, or on our own Wi-Fi where pairing happens over the network anyway.
+  if (!Matter.isDeviceCommissioned() && !net::connected()) return;
   done = true;
   const size_t freeBefore = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   const size_t bigBefore = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
