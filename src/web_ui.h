@@ -55,7 +55,7 @@ input[type=checkbox]{width:auto;margin-right:6px}
 progress{width:100%}
 </style></head><body>
 <header><h1 id="title">Thermostat</h1><span class="chip" id="net">…</span></header>
-<nav><button data-t="home" class="on">Home</button><button data-t="wifi">Wi-Fi</button>
+<nav><button data-t="home" class="on">Home</button>
 <button data-t="history">History</button><button data-t="settings">Settings</button><button data-t="system">System</button><button data-t="debug" id="dbgTab" hidden>Debugging</button></nav>
 <main>
 <section id="home">
@@ -94,21 +94,6 @@ progress{width:100%}
  </div>
 </section>
 
-<section id="wifi" hidden>
- <div class="card"><h2>Connection</h2><div id="wstat" class="muted">…</div></div>
- <div class="card"><h2>Saved networks</h2>
-  <p class="hint">Tried in this order. Up to 5.</p>
-  <div class="list" id="wlist"></div>
- </div>
- <div class="card"><h2>Add or change a network</h2>
-  <div class="f"><div><label>Network name (SSID)</label><input id="wssid" list="scanlist" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-   <datalist id="scanlist"></datalist></div>
-   <div><label>Password</label><input id="wpass" type="password" placeholder="leave empty to keep / open network" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
-  <div class="row" style="margin-top:12px"><button class="btn" id="wsave">Save network</button>
-   <button class="btn sec" id="wscan">Scan</button><span class="muted" id="wscanst"></span></div>
- </div>
-</section>
-
 <section id="history" hidden>
  <div class="card"><h2>Last 24 hours</h2><div id="chart"></div>
   <p class="hint">Line: room temperature. Dashed: heat and cool setpoints. Bars along the bottom: blue cooling, orange heating, grey fan.</p></div>
@@ -121,8 +106,8 @@ progress{width:100%}
  <div class="seg" id="sgNav" style="margin-bottom:12px">
   <button type="button" data-g="equip" class="on">Equipment</button><button type="button" data-g="comfort">Comfort</button>
   <button type="button" data-g="sched">Schedule</button><button type="button" data-g="alerts">Alerts</button>
-  <button type="button" data-g="display">Display</button><button type="button" data-g="net">Network &amp; time</button>
-  <button type="button" data-g="integ">Home Assistant</button><button type="button" data-g="security">Security</button></div>
+  <button type="button" data-g="display">Display</button><button type="button" data-g="net">Time</button>
+  <button type="button" data-g="integ">Home Assistant</button><button type="button" data-g="security">Security</button><button type="button" data-g="wifi">Wi-Fi</button></div>
  <form id="sf">
  <div class="card" data-g="equip"><h2>Equipment</h2>
   <label><input type="checkbox" name="heatEnabled">Heat installed (W wire)</label>
@@ -184,11 +169,10 @@ progress{width:100%}
    <div><label>Time server 2</label><input name="ntp1" placeholder="time.nist.gov" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
    <div><label>Time server 3</label><input name="ntp2" placeholder="optional" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
   <p class="hint">The clock is set over the internet from these time servers (NTP) once Wi-Fi connects, tried in order. Your router or a local server works too. <span id="clockNow"></span></p>
+  <h3 style="margin:14px 0 4px;font-size:1rem">Set the time manually</h3>
+  <div class="row"><input type="datetime-local" id="mtime" style="max-width:230px"><button type="button" class="btn sec" id="mnow">Use this device's time</button><button type="button" class="btn" id="mset">Set time</button></div>
+  <p class="hint">For when no time server can be reached. The thermostat has no battery-backed clock, so a manual time lasts only until it restarts or loses power. It is used for schedules meanwhile, and a time server takes over automatically as soon as one is reachable. Enter the time in the thermostat's time zone chosen above.</p>
  </div>
- <div class="card" data-g="net"><h2>Device</h2><div class="f">
-  <div><label>Device name (hostname)</label><input name="hostname" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-  <div><label>Setup hotspot password</label><input name="apPassword" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
- </div><p class="hint">Saved Wi-Fi networks are on the Wi-Fi tab.</p></div>
  <div class="card" data-g="integ"><h2>Home Assistant (MQTT)</h2>
   <p class="hint">Optional. Matter already works with Home Assistant's Matter integration; MQTT adds the fan setting and works without a Matter server.</p>
   <p class="hint">Turn MQTT on or off under Security &gt; Wireless and services.</p>
@@ -213,12 +197,30 @@ progress{width:100%}
   <div><label><input type="checkbox" name="improvOn">Serial setup over USB (Improv) *</label></div>
   <div><label><input type="checkbox" name="requirePw">Require a web page password: nothing can be changed here without one</label></div>
  </div>
+ <div class="card" data-g="security"><h2>Device</h2><div class="f">
+  <div><label>Device name (hostname)</label><input name="hostname" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div><label>Setup hotspot password</label><input name="apPassword" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+ </div><p class="hint">Saved Wi-Fi networks are under Settings &gt; Wi-Fi.</p></div>
  <div class="card" data-g="security"><h2>Web page password</h2><div class="f">
   <div><label>Password (user "admin")</label><input name="adminPassword" type="password" placeholder="unchanged" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false">
    <p class="hint" id="pwHint"></p></div>
  </div></div>
  <div class="row"><button class="btn" type="submit">Save settings</button><span class="muted">Saves every section.</span></div>
  </form>
+<div id="wifi" hidden>
+ <div class="card"><h2>Connection</h2><div id="wstat" class="muted">…</div></div>
+ <div class="card"><h2>Saved networks</h2>
+  <p class="hint">Tried in this order. Up to 5.</p>
+  <div class="list" id="wlist"></div>
+ </div>
+ <div class="card"><h2>Add or change a network</h2>
+  <div class="f"><div><label>Network name (SSID)</label><input id="wssid" list="scanlist" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+   <datalist id="scanlist"></datalist></div>
+   <div><label>Password</label><input id="wpass" type="password" placeholder="leave empty to keep / open network" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn" id="wsave">Save network</button>
+   <button class="btn sec" id="wscan">Scan</button><span class="muted" id="wscanst"></span></div>
+ </div>
+</div>
 </section>
 
 <section id="debug" hidden>
@@ -270,10 +272,10 @@ async function api(path,body,method){
  if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));
  $$('main>section').forEach(s=>s.hidden=s.id!==b.dataset.t);
- if(b.dataset.t==='wifi')loadWifi();if(b.dataset.t==='settings')loadSettings();if(b.dataset.t==='history')loadHistory()});
+ if(b.dataset.t==='settings')loadSettings();if(b.dataset.t==='history')loadHistory()});
 
 function showGroup(g){$$('#sgNav button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
- $$('#sf .card[data-g]').forEach(c=>c.hidden=c.dataset.g!==g);try{localStorage.sg=g}catch(e){}}
+ $$('#sf .card[data-g]').forEach(c=>c.hidden=c.dataset.g!==g);$('#sf').hidden=g==='wifi';$('#wifi').hidden=g!=='wifi';if(g==='wifi')loadWifi();try{localStorage.sg=g}catch(e){}}
 $$('#sgNav button').forEach(b=>b.onclick=()=>showGroup(b.dataset.g));
 try{showGroup(localStorage.sg||'equip')}catch(e){showGroup('equip')}
 
@@ -394,6 +396,11 @@ async function loadHistory(){try{const h=await api('/api/history');const NS='htt
  $('#filterLine').textContent=h.filterLimit?`${h.filterHours} of ${h.filterLimit} fan hours used since the last filter change.`:`${h.filterHours} fan hours since the last reset. Reminder is off.`;
 }catch(e){toast(e.message)}}
 
+// --- manual time
+$('#mnow').onclick=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');$('#mtime').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+$('#mset').onclick=async()=>{const v=$('#mtime').value;if(!v)return toast('Pick a date and time first');
+ const m=v.match(/^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/);if(!m)return toast('Invalid time');
+ try{await api('/api/time',{year:+m[1],month:+m[2],day:+m[3],hour:+m[4],minute:+m[5]});toast('Time set');loadSettings()}catch(e){toast(e.message)}};
 // --- Wi-Fi
 async function loadWifi(){try{const w=await api('/api/wifi');
  $('#wstat').innerHTML=w.connected?`Connected to <b>${esc(w.ssid)}</b> · ${w.ip} · ${w.rssi} dBm`:

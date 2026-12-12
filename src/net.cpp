@@ -295,6 +295,25 @@ bool timeValid() {
   return time(nullptr) > 1700000000;  // after Nov 2023 = NTP has synced
 }
 
+bool setManualTime(int year, int month, int day, int hour, int minute) {
+  if (year < 2024 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 ||
+      minute < 0 || minute > 59)
+    return false;
+  tm t = {};
+  t.tm_year = year - 1900;
+  t.tm_mon = month - 1;
+  t.tm_mday = day;
+  t.tm_hour = hour;
+  t.tm_min = minute;
+  t.tm_isdst = -1;  // let the configured time zone decide
+  const time_t epoch = mktime(&t);
+  if (epoch < 1700000000) return false;
+  const timeval tv = {epoch, 0};
+  settimeofday(&tv, nullptr);
+  Serial.printf("[time] set manually (no battery clock: lasts until restart; NTP overrides when it syncs)\r\n");
+  return true;
+}
+
 bool scanResults(String& json) {
   const int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return false;

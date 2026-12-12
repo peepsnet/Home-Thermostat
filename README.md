@@ -31,7 +31,7 @@ site/                       web flasher page (GitHub Pages)
 2. On first boot with no saved Wi-Fi, the thermostat opens a hotspot named
    **Thermostat-XXXX** (password `thermostat`). Join it from a phone; the
    setup page opens (or browse to `http://192.168.4.1`).
-3. On the **Wi-Fi** tab, scan, pick your network and save. It joins your
+3. Under **Settings > Wi-Fi**, scan, pick your network and save. It joins your
    network and the hotspot turns off. Find its new address in your router,
    on the serial console (`ip`) (thermostat.local is not offered while Matter runs its own mDNS).
 4. On **Settings → Access**, set a web page password.
@@ -41,8 +41,8 @@ back if none can be reached.
 
 ## Web UI
 
-Home (mode, fan, setpoints), Wi-Fi (saved networks, scan), Settings (equipment,
-comfort gap, protection timers, brightness, clock, MQTT, access) and System
+Home (mode, fan, setpoints), Settings (Wi-Fi saved networks and scan, equipment,
+comfort gap, protection timers, brightness, clock with manual set, MQTT, device name and access) and System
 (version, Matter pairing, firmware update, backup/restore, restart). The JSON
 API behind it is in `src/web.cpp` (`/api/state`, `/api/control`,
 `/api/settings`, `/api/wifi`, `/api/update`, ...).
