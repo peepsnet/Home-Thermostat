@@ -881,6 +881,8 @@ void buildDisplay() {
   scrDisplay = newScreen();
   header(scrDisplay, "Display");
   lv_obj_t* col = column(scrDisplay);
+  // Same groups, in the same order, as Settings > Display on the web page.
+  label(col, "Screen", &lv_font_montserrat_12, C_DIM);
   lv_obj_t* r = row(col, "Show °F (off = °C)");
   swUnits = lv_switch_create(r);
   lv_obj_align(swUnits, LV_ALIGN_RIGHT_MID, 0, 0);
@@ -907,8 +909,10 @@ void buildDisplay() {
   lv_obj_set_size(sb, 84, 32);
   lv_obj_align(sb, LV_ALIGN_RIGHT_MID, 6, 0);
   lSaverBtn = lv_obj_get_child(sb, 0);
+  label(col, "Brightness", &lv_font_montserrat_12, C_DIM);
   brightRow(col, "Day brightness", &slDay, &lDayVal);
   brightRow(col, "Night brightness", &slNight, &lNightVal);
+  label(col, "Auto-brightness (light sensor)", &lv_font_montserrat_12, C_DIM);
   r = row(col, "Auto-brightness");
   swAuto = lv_switch_create(r);
   lv_obj_align(swAuto, LV_ALIGN_RIGHT_MID, 0, 0);
@@ -1282,7 +1286,7 @@ const WItem W_ITEMS[] = {
     {"Matter", &AppConfig::matterOn, true, true, "Apple Home, Google Home and similar apps lose the thermostat."},
     {"Web page", &AppConfig::webOn, true, true,
      "The web page, its setup hotspot page and firmware upload stop. Settings are then changed here."},
-    {"Home Assistant", &AppConfig::mqttEnabled, true, false, nullptr},
+    {"Home Assistant (MQTT)", &AppConfig::mqttEnabled, true, false, nullptr},
     {"mDNS name", &AppConfig::mdnsOn, true, true, nullptr},
     {"Update check", &AppConfig::updateCheck, true, false, nullptr},
     {"Clock sync (NTP)", &AppConfig::ntpOn, true, true, "The clock and the schedule need it."},

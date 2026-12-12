@@ -118,7 +118,6 @@ progress{width:100%}
    <p class="hint">If the wrong type is set, the relays are on when they should be off. Changing it restarts the thermostat.</p></div></div>
  </div>
  <div class="card" data-g="comfort"><h2>Comfort</h2><div class="f">
-  <div><label>Display units</label><select name="unitsF"><option value="1">°F</option><option value="0">°C</option></select></div>
   <div><label>Minimum gap heat → cool (<span class="u"></span>)</label><input name="deadband" type="number" step="0.5">
    <p class="hint">5 to 10 °F. Auto mode heats below the heat setpoint and cools above the cool setpoint.</p></div>
   <div><label>Swing each side of setpoint (<span class="u"></span>)</label><input name="hysteresis" type="number" min="0.5" step="0.5"></div>
@@ -146,12 +145,17 @@ progress{width:100%}
   <div><label>Filter reminder after fan hours (0 = off)</label><input name="filterHours" type="number" min="0" max="2000" step="10"></div>
  </div></div>
  <div class="card" data-g="display"><h2>Screen</h2><div class="f">
+  <div><label>Display units</label><select name="unitsF"><option value="1">°F</option><option value="0">°C</option></select></div>
   <div><label>Touchscreen rotation</label><select name="rotation"><option value="0">0° (normal)</option><option value="1">90° clockwise</option><option value="2">180° (upside down)</option><option value="3">270° clockwise</option></select></div>
+  <div><label>Screensaver after (min idle, 0 = off)</label><input name="screensaverMin" type="number" min="0" max="240" step="1"></div>
+ </div></div>
+ <div class="card" data-g="display"><h2>Brightness</h2><div class="f">
   <div><label>Day brightness (%)</label><input name="dayBrightness" type="number" min="1" max="100"></div>
   <div><label>Night brightness (%)</label><input name="nightBrightness" type="number" min="1" max="100"></div>
-  <div><label>Screensaver after (min idle, 0 = off)</label><input name="screensaverMin" type="number" min="0" max="240" step="1"></div>
   <div><label>Day starts</label><input name="dayStart" type="time"></div>
   <div><label>Night starts</label><input name="nightStart" type="time"></div>
+ </div></div>
+ <div class="card" data-g="display"><h2>Auto-brightness</h2><div class="f">
   <div><label><input type="checkbox" name="lightSensor">Auto-brightness (follow the light sensor; day/night brightness is used when off)</label>
    <p class="hint" id="ambient"></p></div>
   <div><label>Auto: minimum brightness (%)</label><input name="minBrightness" type="number" min="1" max="100"></div>
@@ -189,9 +193,9 @@ progress{width:100%}
   <div><label><input type="checkbox" name="wifiOn">Wi-Fi *</label></div>
   <div><label><input type="checkbox" name="apOn" class="nw">Setup hotspot (stops after 10 minutes without a client)</label></div>
   <div><label><input type="checkbox" name="bleOn">Bluetooth (Matter pairing) *</label></div>
-  <div><label><input type="checkbox" name="matterOn" class="nw">Matter *</label></div>
+  <div><label><input type="checkbox" name="matterOn" class="nw">Matter (Apple Home, Google Home, Home Assistant's Matter integration) *</label></div>
   <div><label><input type="checkbox" name="webOn" class="nw">This web page, captive portal and firmware upload *</label></div>
-  <div><label><input type="checkbox" name="mqttEnabled" class="nw">Home Assistant (MQTT); its server settings are in the Home Assistant section</label></div>
+  <div><label><input type="checkbox" name="mqttEnabled" class="nw">Home Assistant via MQTT (broker settings are in the Home Assistant section; separate from Matter)</label></div>
   <div><label><input type="checkbox" name="mdnsOn" class="nw">mDNS name (thermostat.local) *</label></div>
   <div><label><input type="checkbox" name="updateCheck" class="nw">Check GitHub for updates once a day</label></div>
   <div><label><input type="checkbox" name="ntpOn" class="nw">Clock sync (NTP) *</label></div>
