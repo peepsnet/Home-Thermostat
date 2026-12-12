@@ -58,6 +58,7 @@ static void tlsFree(void* p) { heap_caps_free(p); }  // works for either heap
 #if USE_MATTER
 #include <Matter.h>
 #include <platform/CHIPDeviceLayer.h>
+#include <platform/internal/BLEManager.h>
 
 // Bluetooth and Wi-Fi share one radio. While Matter advertises over
 // Bluetooth for pairing, Wi-Fi gets only part of the airtime, so the web page
@@ -72,6 +73,25 @@ static void matterBleAdvertising(bool on) {
   chip::DeviceLayer::ConnectivityMgr().SetBLEAdvertisingEnabled(on);
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
   Serial.printf("[matter] Bluetooth pairing %s\r\n", on ? "on" : "off (pair over Wi-Fi)");
+}
+// Matter's Bluetooth (NimBLE) stack keeps tens of kB of internal RAM until it
+// is shut down. Once the thermostat is paired it is only needed again after a
+// factory reset (and a reboot brings it back), so give that RAM back to the
+// heap a little after boot. This is the same shutdown CHIP does itself when a
+// pairing completes. Only done on a paired device: before the first pairing
+// the Bluetooth stack must stay.
+static void matterBleRelease(uint32_t now) {
+  static bool done = false;
+  if (done || now < 45000UL || !Matter.isDeviceCommissioned()) return;
+  done = true;
+  const size_t freeBefore = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  const size_t bigBefore = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  chip::DeviceLayer::PlatformMgr().LockChipStack();
+  chip::DeviceLayer::Internal::BLEMgr().Shutdown();
+  chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+  Serial.printf("[heap] Bluetooth stack shut down (paired): internal free %u -> %u (the memory may take a moment to return), largest block %u -> %u\r\n",
+                (unsigned)freeBefore, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)bigBefore,
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 }
 static MatterThermostat matterStat;
 static MatterHumiditySensor matterHumidity;
@@ -368,6 +388,7 @@ static void matterPoll(uint32_t now) {
   const bool matterWifi = Matter.isDeviceCommissioned() && config.wifi.empty();
   net::setExternallyManaged(matterWifi);
   matterStationOwner(matterWifi);
+  matterBleRelease(now);
   if (!Matter.isDeviceCommissioned()) matterBleAdvertising(config.bleOn && !net::connected());
 
   if ((int32_t)(now - matterSyncUntil) < 0 || !matterSynced) {
