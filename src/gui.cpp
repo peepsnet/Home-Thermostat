@@ -35,6 +35,8 @@ namespace gui {
 namespace {
 
 LGFX tft;
+bool tftReady = false;
+uint32_t splashUntil = 0;  // millis() until which the boot photo stays up (0 = none shown)
 lv_display_t* disp = nullptr;
 uint8_t* drawBuf = nullptr;
 int scrW = DISP_W, scrH = DISP_H;  // logical screen size, swapped when rotated 90/270
@@ -1499,13 +1501,49 @@ void openMatterCb(lv_event_t*) {
 }  // namespace
 
 // ---------------------------------------------------------------------------
+#if BOOT_SPLASH
+extern const uint8_t splashPortrait[] asm("_binary_assets_boot_portrait_rgb565_start");
+extern const uint8_t splashLandscape[] asm("_binary_assets_boot_landscape_rgb565_start");
+#endif
+
+// Boot photo: raw RGB565 embedded in flash (assets/, regenerate with
+// scripts/make_boot_image.py), drawn straight to the panel before LVGL starts.
+// Called early in setup() so it shows while Wi-Fi/Matter start; begin() keeps
+// it up until SPLASH_MS after it appeared. Relays are already initialised.
+void splash() {
+#if BOOT_SPLASH
+  if (!tftReady) {
+    tft.init();
+    tftReady = true;
+  }
+  const uint8_t r = app::cfg().rotation & 3;
+  tft.setRotation((DISP_ROTATION + r) & 3);
+  tft.fillScreen(TFT_BLACK);
+  const bool land = r & 1;
+  const int w = land ? DISP_H : DISP_W, h = land ? DISP_W : DISP_H;
+  const uint8_t* src = land ? splashLandscape : splashPortrait;
+  uint16_t row[DISP_H];
+  tft.startWrite();
+  for (int y = 0; y < h; y++) {
+    memcpy(row, src + (size_t)y * w * 2, (size_t)w * 2);
+    tft.pushImage(0, y, w, 1, (lgfx::rgb565_t*)row);
+  }
+  tft.endWrite();
+  splashUntil = millis() + BOOT_SPLASH_MS;
+  if (splashUntil == 0) splashUntil = 1;
+#endif
+}
+
 void begin() {
-  tft.init();
+  if (!tftReady) {
+    tft.init();
+    tftReady = true;
+  }
   appliedRot = app::cfg().rotation & 3;
   scrW = (appliedRot & 1) ? DISP_H : DISP_W;
   scrH = (appliedRot & 1) ? DISP_W : DISP_H;
   tft.setRotation((DISP_ROTATION + appliedRot) & 3);
-  tft.fillScreen(TFT_BLACK);
+  if (!splashUntil) tft.fillScreen(TFT_BLACK);  // else the boot photo stays
   touchBegin();
 
   lv_init();
@@ -1525,6 +1563,9 @@ void begin() {
 
   buildAll();
   refreshHome();
+  // Leave the boot photo up for its full time (usually Matter start-up has
+  // already taken longer than that).
+  while (splashUntil && (int32_t)(splashUntil - millis()) > 0) delay(10);
   show(scrHome);
   Serial.println("[gui] Touchscreen ready");
 }

@@ -1042,6 +1042,7 @@ void setup() {
   sensor.begin(board::get().onewire);
   humidity::begin();
   backlight::begin();
+  if (board::get().display) gui::splash();  // boot photo while the rest starts
   stats::begin();
   schedule::begin();
 
