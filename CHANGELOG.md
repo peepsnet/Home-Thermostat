@@ -2,6 +2,12 @@
 
 ## 0.1.2 (unreleased)
 
+- Boot screen: a photo (assets/boot_*.rgb565, 240x320 portrait and 320x240
+  landscape, picked by the screen rotation) shows for about 2.5 s at power-up,
+  drawn right after the relays are initialised. Swap it with
+  `python3 scripts/make_boot_image.py photo.jpg`; remove it by deleting
+  `-DBOOT_SPLASH` and `board_build.embed_files` in platformio.ini.
+
 - Screensaver shows the local time above the temperature (12 h in °F, 24 h in °C,
   like the Home screen). It floats with the rest; blank until the clock is set.
 
