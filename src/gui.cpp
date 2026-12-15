@@ -93,8 +93,12 @@ void touchBegin() {
 #if TOUCH_RST < 0
   delay(200);  // touch chip reset shared with the panel's reset: let it boot
 #endif
-  Wire.begin(TOUCH_SDA, TOUCH_SCL, 400000);  // no-op if the SHT31 code already started it
-  Wire.setTimeOut(20);
+  // The board probe may have started Wire already; a second begin() only
+  // logs "Bus already started in Master Mode".
+  if (!(board::touchBusStarted() && TOUCH_SDA == 8 && TOUCH_SCL == 9)) {
+    Wire.begin(TOUCH_SDA, TOUCH_SCL, 400000);
+    Wire.setTimeOut(20);
+  }
   Wire.beginTransmission(touchAddr());
   touchOk = Wire.endTransmission() == 0;
   Serial.printf("[gui] Touch controller %s at 0x%02x\r\n", touchOk ? "found" : "NOT found", touchAddr());

@@ -2,6 +2,9 @@
 
 ## 0.1.2 (unreleased)
 
+- Fix the boot warning "Bus already started in Master Mode": the touch driver
+  no longer calls Wire.begin() again after the board probe has started it.
+
 - Boot screen: a photo (assets/boot_*.rgb565, 240x320 portrait and 320x240
   landscape, picked by the screen rotation) shows for about 2.5 s at power-up,
   drawn right after the relays are initialised. Swap it with
