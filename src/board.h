@@ -29,6 +29,7 @@ struct Board {
 // choice: 0 = auto, 1 = touch28, 2 = devkit (AppConfig::board).
 void detect(uint8_t choice);
 const Board& get();
+bool touchBusStarted();  // the touch probe already called Wire.begin(8, 9)
 bool autoDetected();  // true if "auto" picked it
 
 }  // namespace board

@@ -22,6 +22,7 @@ const Board DEVKIT = {"devkit", "ESP32-S3 DevKitC-1 (no screen)", false,
 
 const Board* cur = &DEVKIT;
 bool wasAuto = false;
+bool touchBus = false;  // Wire already started on the touch pins by the probe
 
 // The touch controller (FT5x06, I2C 0x38 on GPIO 8/9) answers only on the
 // touchscreen board. Its reset is shared with the LCD on GPIO 3 (active
@@ -44,6 +45,7 @@ bool touchPresent() {
     Wire.end();       // leave the pins alone for the devkit's own use
     pinMode(3, INPUT);
   }
+  touchBus = found;
   return found;
 }
 
@@ -61,5 +63,6 @@ void detect(uint8_t choice) {
 
 const Board& get() { return *cur; }
 bool autoDetected() { return wasAuto; }
+bool touchBusStarted() { return touchBus; }
 
 }  // namespace board
