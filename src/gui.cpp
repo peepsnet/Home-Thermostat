@@ -487,6 +487,15 @@ lv_obj_t* setpointCard(lv_obj_t* scr, int x, int y, int w, int h, const char* ti
   return c;
 }
 
+// Tint the MQTT logo (dot + arcs) with one colour.
+void setMqttIcon(uint32_t c) {
+  for (uint32_t i = 0; i < lv_obj_get_child_count(lHa); i++) {
+    lv_obj_t* o = lv_obj_get_child(lHa, i);
+    lv_obj_set_style_bg_color(o, lv_color_hex(c), 0);
+    lv_obj_set_style_arc_color(o, lv_color_hex(c), LV_PART_INDICATOR);
+  }
+}
+
 void buildHome() {
   scrHome = newScreen();
   lTime = label(scrHome, "", &lv_font_montserrat_14, C_DIM);
@@ -530,7 +539,35 @@ void buildHome() {
   }
   lv_obj_add_flag(lRouter, LV_OBJ_FLAG_HIDDEN);
   lMatterIco = label(icons, "M", &lv_font_montserrat_14, C_DIM);  // Matter
-  lHa = label(icons, LV_SYMBOL_HOME, &lv_font_montserrat_14, C_DIM);  // MQTT
+  // MQTT: the broadcast logo (a dot with two arcs radiating up and right).
+  lHa = lv_obj_create(icons);
+  lv_obj_remove_style_all(lHa);
+  lv_obj_set_size(lHa, 16, 16);
+  lv_obj_remove_flag(lHa, LV_OBJ_FLAG_SCROLLABLE);
+  {
+    lv_obj_t* dot = lv_obj_create(lHa);
+    lv_obj_remove_style_all(dot);
+    lv_obj_set_size(dot, 4, 4);
+    lv_obj_align(dot, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    for (int i = 0; i < 2; i++) {
+      int d = i ? 26 : 16;  // arc diameter; the arcs share the dot as their centre
+      lv_obj_t* a = lv_arc_create(lHa);
+      lv_obj_remove_style(a, nullptr, LV_PART_KNOB);
+      lv_obj_remove_flag(a, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+      lv_obj_set_size(a, d, d);
+      lv_obj_align(a, LV_ALIGN_BOTTOM_LEFT, 2 - d / 2, d / 2 - 2);
+      lv_obj_set_style_bg_opa(a, LV_OPA_TRANSP, 0);
+      lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_MAIN);
+      lv_obj_set_style_arc_width(a, 2, LV_PART_MAIN);
+      lv_obj_set_style_arc_width(a, 2, LV_PART_INDICATOR);
+      lv_arc_set_bg_angles(a, 270, 360);
+      lv_arc_set_range(a, 0, 100);
+      lv_arc_set_value(a, 100);
+    }
+  }
+  setMqttIcon(C_DIM);
 
   lTemp = label(scrHome, "--", &lv_font_montserrat_48);
   if (landscape()) lv_obj_align(lTemp, LV_ALIGN_TOP_LEFT, 20, 30);
@@ -693,7 +730,7 @@ void refreshHome() {
   // Home Assistant over MQTT: hidden when MQTT is off, green/red for connected.
   if (app::cfg().mqttEnabled) {
     lv_obj_remove_flag(lHa, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_color(lHa, lv_color_hex(mqtt::connected() ? C_OK : C_BAD), 0);
+    setMqttIcon(mqtt::connected() ? C_OK : C_BAD);
   } else {
     lv_obj_add_flag(lHa, LV_OBJ_FLAG_HIDDEN);
   }
