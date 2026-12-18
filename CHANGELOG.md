@@ -2,6 +2,9 @@
 
 ## 0.1.2 (unreleased)
 
+- History > Last 24 hours: separate labelled strips for A/C, heat and fan
+  show when each was on (the fan strip no longer hides behind cooling).
+
 - Fix the boot warning "Bus already started in Master Mode": the touch driver
   no longer calls Wire.begin() again after the board probe has started it.
 
