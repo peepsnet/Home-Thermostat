@@ -96,7 +96,7 @@ progress{width:100%}
 
 <section id="history" hidden>
  <div class="card"><h2>Last 24 hours</h2><div id="chart"></div>
-  <p class="hint">Line: room temperature. Dashed: heat and cool setpoints. Bars along the bottom: blue cooling, orange heating, grey fan.</p></div>
+  <p class="hint">Line: room temperature. Dashed: heat and cool setpoints. The three strips under the graph show when the A/C (blue), heat (orange) and fan (grey) were running; the fan strip also lights up while cooling or heating with the fan.</p></div>
  <div class="card"><h2>Run time per day</h2><div id="bars"></div></div>
  <div class="card"><h2>Air filter</h2><div id="filterLine" class="muted"></div>
   <div class="row" style="margin-top:10px"><button class="btn sec" id="filterReset">I changed the filter</button></div></div>
@@ -378,20 +378,22 @@ $('#updInstall').onclick=async()=>{if(!confirm(`Install firmware ${S.update.late
 
 // --- History
 async function loadHistory(){try{const h=await api('/api/history');const NS='http://www.w3.org/2000/svg';
- const W=700,H=220,P=34,s=h.samples,n=s.length;
+ const W=700,H=270,P=34,L=62,s=h.samples,n=s.length;
  if(!n){$('#chart').innerHTML='<p class="muted">No samples yet. One is recorded every 5 minutes.</p>'}else{
  const vals=[];s.forEach(r=>{[r[0],r[2],r[3]].forEach(v=>{if(v!=null)vals.push(t2u(v))})});
  let lo=Math.floor(Math.min(...vals)-1),hi=Math.ceil(Math.max(...vals)+1);if(hi-lo<4)hi=lo+4;
- const x=i=>P+(W-P-6)*(n<2?0:i/(n-1)),y=v=>8+(H-40)*(1-(t2u(v)-lo)/(hi-lo));
+ const x=i=>P+(W-P-6)*(n<2?0:i/(n-1)),y=v=>8+(H-92)*(1-(t2u(v)-lo)/(hi-lo));
  const path=k=>{let d='';s.forEach((r,i)=>{if(r[k]==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(r[k]).toFixed(1)});return d};
- let g='';for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=8+(H-40)*(1-k/4);g+=`<line x1="${P}" x2="${W-6}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="2" y="${yy+4}">${v.toFixed(0)}°</text>`}
- let bars='';const bw=(W-P-6)/Math.max(n,1);s.forEach((r,i)=>{const f=r[4],c=f&1?'var(--cool)':f&4?'var(--heat)':f&2?'var(--muted)':null;
-  if(c)bars+=`<rect x="${(x(i)-bw/2).toFixed(1)}" y="${H-26}" width="${Math.max(bw,1).toFixed(1)}" height="8" fill="${c}"/>`});
+ let g='';for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=8+(H-92)*(1-k/4);g+=`<line x1="${P}" x2="${W-6}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="2" y="${yy+4}">${v.toFixed(0)}°</text>`}
+ let bars='';const bw=(W-P-6)/Math.max(n,1);
+ [['A/C',1,'var(--cool)'],['Heat',4,'var(--heat)'],['Fan',2,'var(--muted)']].forEach((l,j)=>{const ty=H-78+j*16;
+  bars+=`<rect x="${P}" y="${ty}" width="${W-P-6}" height="12" rx="2" fill="var(--line)" opacity=".35"/><text x="2" y="${ty+10}">${l[0]}</text>`;
+  s.forEach((r,i)=>{if(r[4]&l[1])bars+=`<rect x="${Math.max(P,x(i)-bw/2).toFixed(1)}" y="${ty}" width="${Math.max(bw,1.5).toFixed(1)}" height="12" fill="${l[2]}"><title>${l[0]} on</title></rect>`})});
  const hrs=(n-1)*h.intervalMin/60;
  $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Temperature over the last day">${g}
   <path d="${path(2)}" fill="none" stroke="var(--heat)" stroke-dasharray="4 4"/><path d="${path(3)}" fill="none" stroke="var(--cool)" stroke-dasharray="4 4"/>
   <path d="${path(0)}" fill="none" stroke="var(--text)" stroke-width="2"/>${bars}
-  <text x="${P}" y="${H-4}">${hrs.toFixed(1)} h ago</text><text x="${W-40}" y="${H-4}">now</text></svg>`}
+  <text x="${P}" y="${H-6}">${hrs.toFixed(1)} h ago</text><text x="${W-40}" y="${H-6}">now</text></svg>`}
  const d=h.days.slice().reverse();
  if(!d.length){$('#bars').innerHTML='<p class="muted">No full days recorded yet (the clock must be set).</p>'}else{
  const mx=Math.max(60,...d.map(e=>Math.max(e.coolMin,e.heatMin,e.fanMin)));
