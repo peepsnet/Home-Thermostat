@@ -11,6 +11,8 @@ constexpr size_t DAYS = 14;
 constexpr size_t SAMPLES = 288;  // 24 h at 5 min
 constexpr uint32_t SAMPLE_MS = 5UL * 60UL * 1000UL;
 constexpr uint32_t SAVE_MS = 15UL * 60UL * 1000UL;
+constexpr uint32_t RING_SAVE_MS = 30UL * 60UL * 1000UL;  // history blob: keep flash wear low
+constexpr uint32_t RING_MAGIC = 0x48495331;                // "HIS1"
 
 struct Day {
   uint32_t key;  // YYYYMMDD, 0 = unused
@@ -26,7 +28,18 @@ Preferences prefs;
 Day days[DAYS];
 Packed ring[SAMPLES];
 size_t ringHead = 0, ringCount = 0;
-uint32_t lastSample = 0, lastSave = 0, lastTick = 0;
+uint32_t lastSample = 0, lastSave = 0, lastTick = 0, lastRingSave = 0, bootMs = 0;
+bool ringDirty = false;
+// History restored from flash that still has to be aged by the time that
+// passed while the thermostat was off (needs a valid clock).
+bool ringRestorePending = false;
+uint32_t ringSavedEpoch = 0;
+struct RingBlob {
+  uint32_t magic;
+  uint32_t savedEpoch;  // 0 = clock was not set when saved
+  uint16_t head, count;
+  Packed ring[SAMPLES];
+};
 uint32_t filterSec = 0;
 // Sub-minute accumulators (ms) so short cycles still count.
 uint32_t accCool = 0, accHeat = 0, accFan = 0, accFilter = 0;
@@ -64,19 +77,49 @@ void begin() {
   memset(days, 0, sizeof days);
   if (prefs.isKey("days") && prefs.getBytesLength("days") == sizeof days) prefs.getBytes("days", days, sizeof days);
   filterSec = prefs.getULong("filter", 0);
+  if (prefs.getBytesLength("ring") == sizeof(RingBlob)) {
+    RingBlob* b = new RingBlob;
+    if (prefs.getBytes("ring", b, sizeof(RingBlob)) == sizeof(RingBlob) && b->magic == RING_MAGIC &&
+        b->head < SAMPLES && b->count <= SAMPLES) {
+      memcpy(ring, b->ring, sizeof ring);
+      ringHead = b->head;
+      ringCount = b->count;
+      ringSavedEpoch = b->savedEpoch;
+      ringRestorePending = ringCount > 0;
+    }
+    delete b;
+  }
+}
+
+void saveRing() {
+  if (!ringDirty) return;
+  RingBlob* b = new RingBlob;
+  memset(b, 0, sizeof *b);
+  b->magic = RING_MAGIC;
+  time_t t = time(nullptr);
+  b->savedEpoch = t > 1700000000 ? (uint32_t)t : 0;  // 0 if the clock is not set
+  b->head = ringHead;
+  b->count = ringCount;
+  memcpy(b->ring, ring, sizeof ring);
+  prefs.putBytes("ring", b, sizeof(RingBlob));
+  delete b;
+  ringDirty = false;
 }
 
 void save() {
   prefs.putBytes("days", days, sizeof days);
   prefs.putULong("filter", filterSec);
+  saveRing();
 }
 
 void loop(uint32_t now, bool y, bool g, bool w, const Sample& s, bool timeValid) {
   if (!started) {
     started = true;
     lastTick = now;
+    bootMs = now;
     lastSample = now - SAMPLE_MS + 30000;  // first sample 30 s after boot
     lastSave = now;
+    lastRingSave = now;
   }
   const uint32_t dt = now - lastTick;
   if (dt < 1000) return;
@@ -97,8 +140,32 @@ void loop(uint32_t now, bool y, bool g, bool w, const Sample& s, bool timeValid)
     filterSec++;
   }
 
-  if (now - lastSample >= SAMPLE_MS) {
+  if (ringRestorePending && timeValid) {
+    // Age the restored history by the time the thermostat was off: pad the gap
+    // with "unknown" samples (no line, strips off), or drop it if over 24 h.
+    ringRestorePending = false;
+    time_t t = time(nullptr);
+    if (ringSavedEpoch && t > (time_t)ringSavedEpoch) {
+      const uint32_t gap = (uint32_t)t - ringSavedEpoch;
+      const uint32_t missed = gap / (SAMPLE_MS / 1000);
+      if (missed >= SAMPLES) {
+        ringHead = ringCount = 0;
+      } else {
+        for (uint32_t i = 0; i < missed; i++) {
+          ring[ringHead] = Packed{INT16_MIN, INT16_MIN, INT16_MIN, INT16_MIN, 0};
+          ringHead = (ringHead + 1) % SAMPLES;
+          if (ringCount < SAMPLES) ringCount++;
+        }
+      }
+      ringDirty = true;
+    }
+  }
+  // Hold new samples back (up to 10 min) until the clock is set, so the gap
+  // padding above lands before them.
+  if (ringRestorePending && now - bootMs >= 600000UL) ringRestorePending = false;
+  if (now - lastSample >= SAMPLE_MS && !ringRestorePending) {
     lastSample = now;
+    ringDirty = true;
     Packed p{pack(s.tempC), pack(s.humidity), pack(s.heatC), pack(s.coolC),
              (uint8_t)((s.y ? 1 : 0) | (s.g ? 2 : 0) | (s.w ? 4 : 0))};
     ring[ringHead] = p;
@@ -107,7 +174,12 @@ void loop(uint32_t now, bool y, bool g, bool w, const Sample& s, bool timeValid)
   }
   if (now - lastSave >= SAVE_MS) {
     lastSave = now;
-    save();
+    prefs.putBytes("days", days, sizeof days);
+    prefs.putULong("filter", filterSec);
+  }
+  if (now - lastRingSave >= RING_SAVE_MS) {
+    lastRingSave = now;
+    saveRing();
   }
 }
 
