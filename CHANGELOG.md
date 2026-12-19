@@ -2,6 +2,11 @@
 
 ## 0.1.2 (unreleased)
 
+- History > Last 24 hours now survives restarts and OTA updates: the samples
+  (including A/C, fan and heat state) are saved to flash every 30 minutes and
+  before a planned restart, and restored at boot. Time the thermostat was off
+  shows as a gap, and samples older than 24 h are dropped.
+
 - History > Last 24 hours: separate labelled strips for A/C, heat and fan
   show when each was on (the fan strip no longer hides behind cooling).
 

@@ -3,7 +3,8 @@
 //    in flash, saved every 15 minutes),
 //  * fan hours since the last filter change (filter reminder),
 //  * the last 24 hours of temperature, humidity, setpoints and equipment
-//    state at 5-minute resolution (RAM only, starts over after a restart).
+//    state at 5-minute resolution (kept in RAM, saved to flash every 30 minutes
+//    and before a restart/OTA, restored at boot; time off shows as a gap).
 #pragma once
 
 #include <Arduino.h>
