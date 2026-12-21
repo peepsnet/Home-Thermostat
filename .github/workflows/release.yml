@@ -95,9 +95,16 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add VERSION
           git diff --cached --quiet || git commit -m "Release v$v"
-          # A tag can already exist if an earlier run was cut off before the release was published.
-          git rev-parse -q --verify "refs/tags/v$v" >/dev/null || git tag "v$v"
-          git push origin HEAD:main "v$v" || git push origin HEAD:main
+          # main may have moved while the build ran, so rebase the version commit onto it
+          # before tagging; tagging first would leave a tag on a commit that never lands on main.
+          for i in 1 2 3; do
+            git pull --rebase origin main
+            git tag -f "v$v"
+            git push origin HEAD:main && break
+            [ "$i" = 3 ] && exit 1
+            sleep 3
+          done
+          git push origin "v$v"
 
       - name: Publish release
         env:
