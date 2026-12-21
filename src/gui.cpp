@@ -290,7 +290,6 @@ lv_obj_t* scrSaver = nullptr;
 lv_obj_t *saverBox = nullptr, *lSaverClk = nullptr, *lSaverT = nullptr, *lSaverH = nullptr, *lSaverS = nullptr;
 int saverX = 0, saverY = 0, saverDx = 1, saverDy = 1;
 constexpr uint32_t C_SAVER = 0x3A424A;  // dim gray on black: low burn-in
-constexpr uint8_t SAVER_BACKLIGHT = 8;  // % cap while the screensaver shows
 
 void show(lv_obj_t* s) { lv_screen_load(s); }
 
@@ -377,7 +376,7 @@ void saverStart() {
   swallowTouch = false;
   show(scrSaver);
   backlight::wake(0);
-  backlight::setCap(SAVER_BACKLIGHT);
+  backlight::setCap(app::cfg().screensaverBright);
   Serial.println("[gui] Screensaver on");
 }
 
@@ -794,7 +793,7 @@ void refreshHome() {
 }
 
 // --- Settings -----------------------------------------------------------------
-lv_obj_t *lRotBtn, *lSaverBtn;
+lv_obj_t *lRotBtn, *lSaverBtn, *lSaverBrBtn;
 lv_obj_t *swAuto, *slMin, *slMax, *slSens, *lMinVal, *lMaxVal, *lSensVal;
 lv_obj_t *swSched, *holdBm, *swUnits, *slDay, *slNight, *lDayVal, *lNightVal, *lInfo, *lMatterBtn;
 lv_obj_t *lMenuIp, *lSchedLine, *lUpdStatus, *barUpd, *btnUpdCheck, *btnUpdInstall;
@@ -963,6 +962,19 @@ void buildDisplay() {
   lv_obj_set_size(sb, 84, 32);
   lv_obj_align(sb, LV_ALIGN_RIGHT_MID, 6, 0);
   lSaverBtn = lv_obj_get_child(sb, 0);
+  r = row(col, "Screensaver brightness");
+  lv_obj_t* bb = button(r, "", [](lv_event_t*) {
+    static const uint8_t opts[] = {1, 2, 5, 8, 15, 25, 50, 100};
+    uint8_t cur = app::cfg().screensaverBright;
+    size_t i = 0;
+    while (i < sizeof opts / sizeof *opts && opts[i] <= cur) i++;  // next larger preset, wrapping to the lowest
+    app::cfg().screensaverBright = opts[i % (sizeof opts / sizeof *opts)];
+    app::configChanged();
+    refreshSettings();
+  });
+  lv_obj_set_size(bb, 84, 32);
+  lv_obj_align(bb, LV_ALIGN_RIGHT_MID, 6, 0);
+  lSaverBrBtn = lv_obj_get_child(bb, 0);
   label(col, "Brightness", &lv_font_montserrat_12, C_DIM);
   brightRow(col, "Day brightness", &slDay, &lDayVal);
   brightRow(col, "Night brightness", &slNight, &lNightVal);
@@ -1070,6 +1082,7 @@ void refreshSettings() {
   } else if (s == scrDisplay) {
     setSw(swUnits, cfg.unitsF);
     setText(lSaverBtn, cfg.screensaverMin ? String(cfg.screensaverMin) + " min" : String("Off"));
+    setText(lSaverBrBtn, String(cfg.screensaverBright) + "%");
     setSw(swAuto, cfg.lightSensor);
     auto syncSlider = [](lv_obj_t* sl, lv_obj_t* lab, int v, const char* unit) {
       if (lv_obj_has_state(sl, LV_STATE_PRESSED)) return;

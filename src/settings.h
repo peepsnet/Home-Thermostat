@@ -96,6 +96,7 @@ struct AppConfig {
   // --- Display ----------------------------------------------------------------
   uint8_t dayBrightness = 80;      // %
   uint8_t nightBrightness = 15;    // %
+  uint8_t screensaverBright = 8;   // % backlight cap while the screensaver shows (1-100)
   uint16_t screensaverMin = 10;    // minutes idle before the floating-clock screensaver, 0 = off
   uint16_t dayStartMin = 7 * 60;   // minutes after midnight
   uint16_t nightStartMin = 22 * 60;
