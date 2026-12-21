@@ -572,20 +572,40 @@ void buildHome() {
   }
   setMqttIcon(C_DIM);
 
-  lTemp = label(scrHome, "--", &lv_font_montserrat_48);
-  if (landscape()) lv_obj_align(lTemp, LV_ALIGN_TOP_LEFT, 20, 30);
-  else lv_obj_align(lTemp, LV_ALIGN_TOP_MID, -8, 26);
-  lUnit = label(scrHome, "°F", &lv_font_montserrat_18, C_DIM);
-  lv_obj_align_to(lUnit, lTemp, LV_ALIGN_OUT_RIGHT_TOP, 2, 4);
-  lHum = label(scrHome, "", &lv_font_montserrat_14, C_DIM);
-  if (landscape()) lv_obj_align(lHum, LV_ALIGN_TOP_LEFT, 22, 88);
-  else lv_obj_align(lHum, LV_ALIGN_TOP_MID, 0, 82);
-  lAction = label(scrHome, "", &lv_font_montserrat_16);
+  // Landscape: temperature, humidity and status are one centred group in the open area left of the
+  // setpoint cards, between the status bar and the Fan/Away row.
+  lv_obj_t* tparent = scrHome;
+  lv_obj_t* trow = nullptr;
+  if (landscape()) {
+    lv_obj_t* grp = lv_obj_create(scrHome);
+    lv_obj_remove_style_all(grp);
+    lv_obj_set_size(grp, 172, 122);
+    lv_obj_set_pos(grp, 0, 28);
+    lv_obj_remove_flag(grp, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(grp, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(grp, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(grp, 2, 0);
+    trow = lv_obj_create(grp);
+    lv_obj_remove_style_all(trow);
+    lv_obj_set_size(trow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_remove_flag(trow, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(trow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(trow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_column(trow, 2, 0);
+    tparent = grp;
+  }
+  lTemp = label(trow ? trow : scrHome, "--", &lv_font_montserrat_48);
+  if (!landscape()) lv_obj_align(lTemp, LV_ALIGN_TOP_MID, -8, 26);
+  lUnit = label(trow ? trow : scrHome, "°F", &lv_font_montserrat_18, C_DIM);
+  if (landscape()) lv_obj_set_style_translate_y(lUnit, 4, 0);
+  else lv_obj_align_to(lUnit, lTemp, LV_ALIGN_OUT_RIGHT_TOP, 2, 4);
+  lHum = label(tparent, "", &lv_font_montserrat_14, C_DIM);
+  if (!landscape()) lv_obj_align(lHum, LV_ALIGN_TOP_MID, 0, 82);
+  lAction = label(tparent, "", &lv_font_montserrat_16);
   lv_obj_set_style_text_align(lAction, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(lAction, landscape() ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_SCROLL_CIRCULAR);
   if (landscape()) {
     lv_obj_set_width(lAction, 164);
-    lv_obj_set_pos(lAction, 6, 108);
   } else {
     lv_obj_set_width(lAction, scrW - 8);
     lv_obj_align(lAction, LV_ALIGN_TOP_MID, 0, 106);
@@ -749,7 +769,7 @@ void refreshHome() {
     setText(lTemp, "--");
   }
   setText(lUnit, unitsF() ? "°F" : "°C");
-  lv_obj_align_to(lUnit, lTemp, LV_ALIGN_OUT_RIGHT_TOP, 2, 4);
+  if (!landscape()) lv_obj_align_to(lUnit, lTemp, LV_ALIGN_OUT_RIGHT_TOP, 2, 4);
   const float rh = app::humidity();
   setText(lHum, isnan(rh) ? String("") : String((int)lroundf(rh)) + "% humidity");
 
