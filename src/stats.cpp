@@ -41,6 +41,13 @@ struct RingBlob {
   Packed ring[SAMPLES];
 };
 uint32_t filterSec = 0;
+// Running total for the current calendar month (survives restarts, resets
+// when the month changes).
+struct Month {
+  uint32_t key;  // YYYYMM, 0 = unset
+  uint32_t coolMin, heatMin, fanMin;
+};
+Month month{};
 // Sub-minute accumulators (ms) so short cycles still count.
 uint32_t accCool = 0, accHeat = 0, accFan = 0, accFilter = 0;
 bool started = false;
@@ -63,10 +70,11 @@ Day* dayFor(uint32_t key) {
   return &days[0];
 }
 
-void addMinutes(uint32_t& acc, uint16_t* dst) {
+void addMinutes(uint32_t& acc, uint16_t* dst, uint32_t* mdst) {
   while (acc >= 60000) {
     acc -= 60000;
     if (dst && *dst < 1440) (*dst)++;
+    if (mdst) (*mdst)++;
   }
 }
 
@@ -77,6 +85,7 @@ void begin() {
   memset(days, 0, sizeof days);
   if (prefs.isKey("days") && prefs.getBytesLength("days") == sizeof days) prefs.getBytes("days", days, sizeof days);
   filterSec = prefs.getULong("filter", 0);
+  if (prefs.getBytesLength("month") == sizeof month) prefs.getBytes("month", &month, sizeof month);
   if (prefs.getBytesLength("ring") == sizeof(RingBlob)) {
     RingBlob* b = new RingBlob;
     if (prefs.getBytes("ring", b, sizeof(RingBlob)) == sizeof(RingBlob) && b->magic == RING_MAGIC &&
@@ -108,6 +117,7 @@ void saveRing() {
 
 void save() {
   prefs.putBytes("days", days, sizeof days);
+  prefs.putBytes("month", &month, sizeof month);
   prefs.putULong("filter", filterSec);
   saveRing();
 }
@@ -132,9 +142,15 @@ void loop(uint32_t now, bool y, bool g, bool w, const Sample& s, bool timeValid)
     accFan += dt;
     accFilter += dt;
   }
-  addMinutes(accCool, d ? &d->coolMin : nullptr);
-  addMinutes(accHeat, d ? &d->heatMin : nullptr);
-  addMinutes(accFan, d ? &d->fanMin : nullptr);
+  Month* m = nullptr;
+  if (d) {
+    const uint32_t mk = days[0].key / 100;
+    if (month.key != mk) month = {mk, 0, 0, 0};  // new month: start over
+    m = &month;
+  }
+  addMinutes(accCool, d ? &d->coolMin : nullptr, m ? &m->coolMin : nullptr);
+  addMinutes(accHeat, d ? &d->heatMin : nullptr, m ? &m->heatMin : nullptr);
+  addMinutes(accFan, d ? &d->fanMin : nullptr, m ? &m->fanMin : nullptr);
   while (accFilter >= 1000) {
     accFilter -= 1000;
     filterSec++;
@@ -175,6 +191,7 @@ void loop(uint32_t now, bool y, bool g, bool w, const Sample& s, bool timeValid)
   if (now - lastSave >= SAVE_MS) {
     lastSave = now;
     prefs.putBytes("days", days, sizeof days);
+    prefs.putBytes("month", &month, sizeof month);
     prefs.putULong("filter", filterSec);
   }
   if (now - lastRingSave >= RING_SAVE_MS) {
@@ -218,6 +235,13 @@ void historyJson(JsonObject o) {
     e["coolMin"] = days[i].coolMin;
     e["heatMin"] = days[i].heatMin;
     e["fanMin"] = days[i].fanMin;
+  }
+  if (month.key) {
+    JsonObject mo = o["month"].to<JsonObject>();
+    mo["key"] = month.key;
+    mo["coolMin"] = month.coolMin;
+    mo["heatMin"] = month.heatMin;
+    mo["fanMin"] = month.fanMin;
   }
   o["filterHours"] = roundf(filterHoursUsed() * 10) / 10;
 }
