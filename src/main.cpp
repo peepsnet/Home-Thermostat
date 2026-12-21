@@ -623,6 +623,9 @@ static void debugJson(JsonObject d, uint32_t now) {
   s["psram"] = ESP.getFreePsram();
   s["chipC"] = temperatureRead();
   s["ambient"] = backlight::ambientPercent();
+  s["ambientPct"] = backlight::ambientFilteredPercent();
+  s["ambientRaw"] = backlight::ambientRaw();
+  s["ambientMv"] = backlight::ambientMilliVolts();
   s["backlight"] = backlight::level();
   int rx, ry, tx, ty;
   uint32_t age;
