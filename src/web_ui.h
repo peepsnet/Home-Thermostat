@@ -97,7 +97,7 @@ progress{width:100%}
 <section id="history" hidden>
  <div class="card"><h2>Last 24 hours</h2><div id="chart"></div>
   <p class="hint">Line: room temperature. Dashed: heat and cool setpoints. The three strips under the graph show when the A/C (blue), heat (orange) and fan (grey) were running; the fan strip also lights up while cooling or heating with the fan.</p></div>
- <div class="card"><h2>Run time per day</h2><div id="bars"></div></div>
+ <div class="card"><h2>Run time per day</h2><div id="monthLine" class="muted" style="margin-bottom:8px"></div><div id="bars"></div></div>
  <div class="card"><h2>Air filter</h2><div id="filterLine" class="muted"></div>
   <div class="row" style="margin-top:10px"><button class="btn sec" id="filterReset">I changed the filter</button></div></div>
 </section>
@@ -394,6 +394,7 @@ async function loadHistory(){try{const h=await api('/api/history');const NS='htt
   <path d="${path(2)}" fill="none" stroke="var(--heat)" stroke-dasharray="4 4"/><path d="${path(3)}" fill="none" stroke="var(--cool)" stroke-dasharray="4 4"/>
   <path d="${path(0)}" fill="none" stroke="var(--text)" stroke-width="2"/>${bars}
   <text x="${P}" y="${H-6}">${hrs.toFixed(1)} h ago</text><text x="${W-40}" y="${H-6}">now</text></svg>`}
+ {const mo=h.month,f=m=>(m/60).toFixed(1)+' h';$('#monthLine').innerHTML=mo?`<b>This month (${String(mo.key).slice(4)}/${String(mo.key).slice(0,4)}):</b> Cool ${f(mo.coolMin)} · Heat ${f(mo.heatMin)} · Fan ${f(mo.fanMin)}`:'Monthly total starts once the clock is set.'}
  const d=h.days.slice().reverse();
  if(!d.length){$('#bars').innerHTML='<p class="muted">No full days recorded yet (the clock must be set).</p>'}else{
  const mx=Math.max(60,...d.map(e=>Math.max(e.coolMin,e.heatMin,e.fanMin)));
