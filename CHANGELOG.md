@@ -2,6 +2,13 @@
 
 ## 0.1.2 (unreleased)
 
+- Fix: run-time history (daily totals, monthly total, filter hours and the 24 h
+  graph) could be lost on an update. It was kept in the 20 KB NVS partition
+  shared with Matter, which fills up, and a save that no longer fits was
+  dropped silently. It now lives in a file on the flash filesystem
+  (/stats.bin, written safely via a temp file), the old NVS copy is moved over
+  once at boot, and the file format is tagged so later versions keep reading
+  what earlier ones saved.
 - New setting: screensaver brightness (1-100 %, default 8 %, the old fixed value). Web Display > Screen card and touch Display screen (tap to step through presets).
 - History > Last 24 hours now survives restarts and OTA updates: the samples
   (including A/C, fan and heat state) are saved to flash every 30 minutes and

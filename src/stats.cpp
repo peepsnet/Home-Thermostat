@@ -1,5 +1,6 @@
 #include "stats.h"
 
+#include <LittleFS.h>
 #include <Preferences.h>
 #include <math.h>
 #include <time.h>
@@ -78,30 +79,32 @@ void addMinutes(uint32_t& acc, uint16_t* dst, uint32_t* mdst) {
   }
 }
 
-}  // namespace
 
-void begin() {
-  prefs.begin("stats", false);
-  memset(days, 0, sizeof days);
-  if (prefs.isKey("days") && prefs.getBytesLength("days") == sizeof days) prefs.getBytes("days", days, sizeof days);
-  filterSec = prefs.getULong("filter", 0);
-  if (prefs.getBytesLength("month") == sizeof month) prefs.getBytes("month", &month, sizeof month);
-  if (prefs.getBytesLength("ring") == sizeof(RingBlob)) {
-    RingBlob* b = new RingBlob;
-    if (prefs.getBytes("ring", b, sizeof(RingBlob)) == sizeof(RingBlob) && b->magic == RING_MAGIC &&
-        b->head < SAMPLES && b->count <= SAMPLES) {
-      memcpy(ring, b->ring, sizeof ring);
-      ringHead = b->head;
-      ringCount = b->count;
-      ringSavedEpoch = b->savedEpoch;
-      ringRestorePending = ringCount > 0;
-    }
-    delete b;
-  }
+// ---- Persistence --------------------------------------------------------
+// Everything lives in one file on the flash filesystem (/stats.bin), written
+// to a temp file and renamed so a power cut keeps the old copy. It used to be
+// NVS, but that 20 KB partition is shared with Matter and fills up: a save
+// that no longer fits is refused and the history silently stops being kept.
+//
+// File: magic "STAT", then records of {tag u8, len u16, payload}. A record is
+// only used when its length matches the struct it holds; unknown tags are
+// skipped. RULE for future changes: never change what an existing tag means.
+// Give a changed struct a NEW tag and keep reading the old tag (migrating it),
+// so an update can never discard what the previous version saved.
+constexpr uint32_t FILE_MAGIC = 0x54415453;  // "STAT"
+constexpr uint8_t TAG_DAYS = 1, TAG_MONTH = 2, TAG_FILTER = 3, TAG_RING = 4;
+const char* FILE_PATH = "/stats.bin";
+const char* FILE_TMP = "/stats.tmp";
+bool fsOk = false;
+
+void putRec(File& f, uint8_t tag, const void* p, uint16_t len) {
+  f.write(&tag, 1);
+  f.write((const uint8_t*)&len, 2);
+  f.write((const uint8_t*)p, len);
 }
 
-void saveRing() {
-  if (!ringDirty) return;
+bool writeFile() {
+  if (!fsOk) return false;
   RingBlob* b = new RingBlob;
   memset(b, 0, sizeof *b);
   b->magic = RING_MAGIC;
@@ -110,17 +113,108 @@ void saveRing() {
   b->head = ringHead;
   b->count = ringCount;
   memcpy(b->ring, ring, sizeof ring);
-  prefs.putBytes("ring", b, sizeof(RingBlob));
+  bool ok = false;
+  File f = LittleFS.open(FILE_TMP, "w");
+  if (f) {
+    const uint32_t magic = FILE_MAGIC;
+    f.write((const uint8_t*)&magic, 4);
+    putRec(f, TAG_DAYS, days, sizeof days);
+    putRec(f, TAG_MONTH, &month, sizeof month);
+    putRec(f, TAG_FILTER, &filterSec, sizeof filterSec);
+    putRec(f, TAG_RING, b, sizeof(RingBlob));
+    const size_t want = 4 + 4 * 3 + sizeof days + sizeof month + sizeof filterSec + sizeof(RingBlob);
+    ok = f.size() == want;
+    f.close();
+    if (ok) {
+      LittleFS.remove(FILE_PATH);
+      ok = LittleFS.rename(FILE_TMP, FILE_PATH);
+    } else {
+      LittleFS.remove(FILE_TMP);
+    }
+  }
   delete b;
-  ringDirty = false;
+  if (!ok) Serial.println("[stats] could not write the history file");
+  else ringDirty = false;
+  return ok;
 }
 
-void save() {
-  prefs.putBytes("days", days, sizeof days);
-  prefs.putBytes("month", &month, sizeof month);
-  prefs.putULong("filter", filterSec);
-  saveRing();
+void applyRing(const RingBlob* b) {
+  if (b->magic != RING_MAGIC || b->head >= SAMPLES || b->count > SAMPLES) return;
+  memcpy(ring, b->ring, sizeof ring);
+  ringHead = b->head;
+  ringCount = b->count;
+  ringSavedEpoch = b->savedEpoch;
+  ringRestorePending = ringCount > 0;
 }
+
+bool readFile() {
+  File f = LittleFS.open(FILE_PATH, "r");
+  if (!f) return false;
+  uint32_t magic = 0;
+  if (f.read((uint8_t*)&magic, 4) != 4 || magic != FILE_MAGIC) return false;
+  uint8_t tag;
+  uint16_t len;
+  while (f.read(&tag, 1) == 1 && f.read((uint8_t*)&len, 2) == 2) {
+    const size_t pos = f.position();
+    if (tag == TAG_DAYS && len == sizeof days) f.read((uint8_t*)days, len);
+    else if (tag == TAG_MONTH && len == sizeof month) f.read((uint8_t*)&month, len);
+    else if (tag == TAG_FILTER && len == sizeof filterSec) f.read((uint8_t*)&filterSec, len);
+    else if (tag == TAG_RING && len == sizeof(RingBlob)) {
+      RingBlob* b = new RingBlob;
+      if (f.read((uint8_t*)b, len) == len) applyRing(b);
+      delete b;
+    }
+    if (!f.seek(pos + len)) break;
+  }
+  return true;
+}
+
+// One-time move of the old NVS copy into the file. The NVS keys are removed
+// only after the file has been written, so a failure loses nothing.
+void migrateFromNvs() {
+  prefs.begin("stats", false);
+  bool any = false;
+  if (prefs.getBytesLength("days") == sizeof days) {
+    prefs.getBytes("days", days, sizeof days);
+    any = true;
+  }
+  if (prefs.getBytesLength("month") == sizeof month) prefs.getBytes("month", &month, sizeof month);
+  filterSec = prefs.getULong("filter", 0);
+  if (prefs.getBytesLength("ring") == sizeof(RingBlob)) {
+    RingBlob* b = new RingBlob;
+    if (prefs.getBytes("ring", b, sizeof(RingBlob)) == sizeof(RingBlob)) {
+      applyRing(b);
+      any = true;
+    }
+    delete b;
+  }
+  if (any || filterSec) {
+    if (writeFile()) {
+      prefs.remove("days");
+      prefs.remove("month");
+      prefs.remove("filter");
+      prefs.remove("ring");
+      Serial.println("[stats] moved the history out of NVS");
+    }
+  }
+  prefs.end();
+}
+
+}  // namespace
+
+void begin() {
+  memset(days, 0, sizeof days);
+  fsOk = LittleFS.begin(false);  // settings has mounted (and if needed formatted) it already
+  if (!fsOk) {
+    Serial.println("[stats] flash filesystem unavailable: history will not be kept");
+    return;
+  }
+  if (!readFile()) migrateFromNvs();
+}
+
+void saveRing() { writeFile(); }
+
+void save() { writeFile(); }
 
 void loop(uint32_t now, bool y, bool g, bool w, const Sample& s, bool timeValid) {
   if (!started) {
@@ -190,13 +284,11 @@ void loop(uint32_t now, bool y, bool g, bool w, const Sample& s, bool timeValid)
   }
   if (now - lastSave >= SAVE_MS) {
     lastSave = now;
-    prefs.putBytes("days", days, sizeof days);
-    prefs.putBytes("month", &month, sizeof month);
-    prefs.putULong("filter", filterSec);
+    writeFile();
   }
   if (now - lastRingSave >= RING_SAVE_MS) {
     lastRingSave = now;
-    saveRing();
+    if (ringDirty) writeFile();
   }
 }
 
