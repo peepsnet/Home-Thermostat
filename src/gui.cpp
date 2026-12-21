@@ -342,7 +342,7 @@ void saverText() {
   setText(lSaverH, isnan(rh) ? String("") : String((int)lroundf(rh)) + "% humidity");
   const thermo::Outputs o = c.outputs();
   String st = thermo::systemState(o);
-  if (o.g && (o.y || o.w)) st += " + fan";
+  if (o.g && (o.y || o.w)) st += " + Fan";
   setText(lSaverS, st);
   lv_obj_update_layout(saverBox);
 }
