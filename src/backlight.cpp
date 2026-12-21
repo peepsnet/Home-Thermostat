@@ -27,6 +27,7 @@ bool inDay(int minute, int dayStart, int nightStart) {
 }
 
 int blPin = -1, lightPin = -1;
+int lastRaw = -1, lastMv = -1;  // latest unfiltered ADC reading, for the Debugging tab
 
 void write(uint8_t pct) {
   if (blPin < 0) return;
@@ -78,7 +79,9 @@ void loop(uint32_t now, const AppConfig& cfg, bool timeValid) {
   if (lightPin >= 0) {
     // Photoresistor divider: more light = higher voltage. Low-pass filter so
     // the screen doesn't flicker with shadows.
-    const float raw = analogRead(lightPin) * 100.0f / 4095.0f;
+    lastRaw = analogRead(lightPin);
+    lastMv = analogReadMilliVolts(lightPin);
+    const float raw = lastRaw * 100.0f / 4095.0f;
     ambientFiltered = ambientFiltered < 0 ? raw : ambientFiltered * 0.9f + raw * 0.1f;
     ambient = (int)(ambientFiltered + 0.5f);
   }
@@ -113,5 +116,8 @@ void loop(uint32_t now, const AppConfig& cfg, bool timeValid) {
 
 uint8_t level() { return current; }
 int ambientPercent() { return ambient; }
+float ambientFilteredPercent() { return ambientFiltered; }
+int ambientRaw() { return lastRaw; }
+int ambientMilliVolts() { return lastMv; }
 
 }  // namespace backlight

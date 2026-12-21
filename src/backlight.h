@@ -21,6 +21,9 @@ void setCap(uint8_t pct);
 
 uint8_t level();          // current output 0-100 %
 int ambientPercent();     // last light sensor reading 0-100, or -1 if none
+float ambientFilteredPercent();  // same, unrounded (-1 if none); debug display only
+int ambientRaw();         // latest unfiltered 12-bit ADC count 0-4095 (-1 if none)
+int ambientMilliVolts();  // latest unfiltered pin voltage in mV (-1 if none)
 
 // Pure function, exposed for testing: target % for a given situation.
 uint8_t target(const AppConfig& cfg, bool timeValid, int minuteOfDay, int ambientPct);
