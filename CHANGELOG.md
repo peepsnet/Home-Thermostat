@@ -2,6 +2,7 @@
 
 ## 0.1.2 (unreleased)
 
+- New setting: screensaver brightness (1-100 %, default 8 %, the old fixed value). Web Display > Screen card and touch Display screen (tap to step through presets).
 - History > Last 24 hours now survives restarts and OTA updates: the samples
   (including A/C, fan and heat state) are saved to flash every 30 minutes and
   before a planned restart, and restored at boot. Time the thermostat was off
