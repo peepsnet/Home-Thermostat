@@ -16,7 +16,7 @@ on:
         description: Publish a release after the build?
         type: choice
         options: [none, patch, minor, major]
-        default: none
+        default: patch
 
 concurrency: build
 
