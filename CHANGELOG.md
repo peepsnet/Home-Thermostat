@@ -2,6 +2,7 @@
 
 ## 0.1.2 (unreleased)
 
+- Web History: the 24 h graph now shows the swing as a light blue band around the cool setpoint and a light orange band around the heat setpoint.
 - Fix: run-time history (daily totals, monthly total, filter hours and the 24 h
   graph) could be lost on an update. It was kept in the 20 KB NVS partition
   shared with Matter, which fills up, and a save that no longer fits was
