@@ -97,10 +97,9 @@ const char* FILE_PATH = "/stats.bin";
 const char* FILE_TMP = "/stats.tmp";
 bool fsOk = false;
 
-void putRec(File& f, uint8_t tag, const void* p, uint16_t len) {
-  f.write(&tag, 1);
-  f.write((const uint8_t*)&len, 2);
-  f.write((const uint8_t*)p, len);
+bool putRec(File& f, uint8_t tag, const void* p, uint16_t len) {
+  return f.write(&tag, 1) == 1 && f.write((const uint8_t*)&len, 2) == 2 &&
+         f.write((const uint8_t*)p, len) == len;
 }
 
 bool writeFile() {
@@ -117,15 +116,16 @@ bool writeFile() {
   File f = LittleFS.open(FILE_TMP, "w");
   if (f) {
     const uint32_t magic = FILE_MAGIC;
-    f.write((const uint8_t*)&magic, 4);
-    putRec(f, TAG_DAYS, days, sizeof days);
-    putRec(f, TAG_MONTH, &month, sizeof month);
-    putRec(f, TAG_FILTER, &filterSec, sizeof filterSec);
-    putRec(f, TAG_RING, b, sizeof(RingBlob));
-    const size_t want = 4 + 4 * 3 + sizeof days + sizeof month + sizeof filterSec + sizeof(RingBlob);
-    ok = f.size() == want;
+    // Check what each write accepted instead of f.size(): the size of a file
+    // still open for writing is not reliable, and it made every save look
+    // failed, so nothing was ever kept across a restart.
+    bool wrote = f.write((const uint8_t*)&magic, 4) == 4;
+    wrote = putRec(f, TAG_DAYS, days, sizeof days) && wrote;
+    wrote = putRec(f, TAG_MONTH, &month, sizeof month) && wrote;
+    wrote = putRec(f, TAG_FILTER, &filterSec, sizeof filterSec) && wrote;
+    wrote = putRec(f, TAG_RING, b, sizeof(RingBlob)) && wrote;
     f.close();
-    if (ok) {
+    if (wrote) {
       LittleFS.remove(FILE_PATH);
       ok = LittleFS.rename(FILE_TMP, FILE_PATH);
     } else {
