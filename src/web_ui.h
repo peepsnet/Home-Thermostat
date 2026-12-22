@@ -386,10 +386,10 @@ async function loadHistory(){try{const h=await api('/api/history');const NS='htt
  const x=i=>P+(W-P-6)*(n<2?0:i/(n-1)),y=v=>8+(H-92)*(1-(t2u(v)-lo)/(hi-lo));
  const path=k=>{let d='';s.forEach((r,i)=>{if(r[k]==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(r[k]).toFixed(1)});return d};
  let g='';for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=8+(H-92)*(1-k/4);g+=`<line x1="${P}" x2="${W-6}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="2" y="${yy+4}">${v.toFixed(0)}°</text>`}
- let bars='';const bw=(W-P-6)/Math.max(n,1);
+ let bars='';const bw=n<2?W-P-6:(W-P-6)/(n-1);
  [['A/C',1,'var(--cool)'],['Heat',4,'var(--heat)'],['Fan',2,'var(--muted)']].forEach((l,j)=>{const ty=H-78+j*16;
   bars+=`<rect x="${P}" y="${ty}" width="${W-P-6}" height="12" rx="2" fill="var(--line)" opacity=".35"/><text x="2" y="${ty+10}">${l[0]}</text>`;
-  s.forEach((r,i)=>{if(r[4]&l[1])bars+=`<rect x="${Math.max(P,x(i)-bw/2).toFixed(1)}" y="${ty}" width="${Math.max(bw,1.5).toFixed(1)}" height="12" fill="${l[2]}"><title>${l[0]} on</title></rect>`})});
+  s.forEach((r,i)=>{if(r[4]&l[1]){const x0=Math.max(P,x(i)-bw/2),x1=Math.min(W-6,x(i)+bw/2);bars+=`<rect x="${x0.toFixed(1)}" y="${ty}" width="${Math.max(x1-x0,1.5).toFixed(1)}" height="12" fill="${l[2]}"><title>${l[0]} on</title></rect>`}})});
  const hrs=(n-1)*h.intervalMin/60;
  $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Temperature over the last day">${g}
   <path d="${path(2)}" fill="none" stroke="var(--heat)" stroke-dasharray="4 4"/><path d="${path(3)}" fill="none" stroke="var(--cool)" stroke-dasharray="4 4"/>
