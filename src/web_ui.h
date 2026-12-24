@@ -96,7 +96,7 @@ progress{width:100%}
 
 <section id="history" hidden>
  <div class="card"><h2>Last 24 hours</h2><div id="chart"></div>
-  <p class="hint">Line: room temperature. Dashed: heat and cool setpoints. The three strips under the graph show when the A/C (blue), heat (orange) and fan (grey) were running; the fan strip also lights up while cooling or heating with the fan.</p></div>
+  <p class="hint">Line: room temperature. Thin blue line: humidity (right axis). Dashed: heat and cool setpoints. Hover or touch the graph for the exact values at that time. The three strips under the graph show when the A/C (blue), heat (orange) and fan (grey) were running; the fan strip also lights up while cooling or heating with the fan.</p></div>
  <div class="card"><h2>Run time per day</h2><div id="monthLine" class="muted" style="margin-bottom:8px"></div><div id="bars"></div></div>
  <div class="card"><h2>Air filter</h2><div id="filterLine" class="muted"></div>
   <div class="row" style="margin-top:10px"><button class="btn sec" id="filterReset">I changed the filter</button></div></div>
@@ -379,26 +379,47 @@ $('#updInstall').onclick=async()=>{if(!confirm(`Install firmware ${S.update.late
 
 // --- History
 async function loadHistory(){try{const h=await api('/api/history');const sw=(CFG||await api('/api/settings')).hysteresisC||0;const NS='http://www.w3.org/2000/svg';
- const W=700,H=270,P=34,L=62,s=h.samples,n=s.length;
+ const W=700,H=330,P=36,R=38,s=h.samples,n=s.length,iv=h.intervalMin,PB=H-92;
  if(!n){$('#chart').innerHTML='<p class="muted">No samples yet. One is recorded every 5 minutes.</p>'}else{
- const vals=[];s.forEach(r=>{[r[0]].forEach(v=>{if(v!=null)vals.push(t2u(v))});if(r[2]!=null)vals.push(t2u(r[2]-sw));if(r[3]!=null)vals.push(t2u(r[3]+sw))});
+ const vals=[];s.forEach(r=>{if(r[0]!=null)vals.push(t2u(r[0]));if(r[2]!=null)vals.push(t2u(r[2]-sw));if(r[3]!=null)vals.push(t2u(r[3]+sw))});
  let lo=Math.floor(Math.min(...vals)-1),hi=Math.ceil(Math.max(...vals)+1);if(hi-lo<4)hi=lo+4;
- const x=i=>P+(W-P-6)*(n<2?0:i/(n-1)),y=v=>8+(H-92)*(1-(t2u(v)-lo)/(hi-lo));
- const path=k=>{let d='';s.forEach((r,i)=>{if(r[k]==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(r[k]).toFixed(1)});return d};
+ const rh=s.map(r=>r[1]).filter(v=>v!=null);let rl=0,rt=100;if(rh.length){rl=Math.max(0,Math.floor(Math.min(...rh)/10)*10-10);rt=Math.min(100,Math.ceil(Math.max(...rh)/10)*10+10);rt=rl+Math.max(20,Math.ceil((rt-rl)/20)*20);if(rt>100){rt=100;rl=Math.max(0,rt-Math.ceil((rt-rl)/20)*20)}}
+ const x=i=>P+(W-P-R)*(n<2?0:i/(n-1)),y=v=>8+PB*(1-(t2u(v)-lo)/(hi-lo)),yr=v=>8+PB*(1-(v-rl)/(rt-rl));
+ const path=(k,f)=>{let d='';s.forEach((r,i)=>{if(r[k]==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+f(r[k]).toFixed(1)});return d};
  const band=(k,c)=>{let o='',run=[];const fl=()=>{if(run.length){const up=run.map(i=>x(i).toFixed(1)+' '+y(s[i][k]+sw).toFixed(1)),dn=run.slice().reverse().map(i=>x(i).toFixed(1)+' '+y(s[i][k]-sw).toFixed(1));
    o+=`<polygon points="${up.concat(dn).join(' ')}" fill="${c}" opacity=".22" stroke="${c}" stroke-opacity=".35" stroke-width="1"/>`}run=[]};
   s.forEach((r,i)=>{if(r[k]==null)fl();else run.push(i)});fl();return o};
  const bandsSvg=sw>0?band(3,'#7ec8ff')+band(2,'#ffb366'):'';
- let g='';for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=8+(H-92)*(1-k/4);g+=`<line x1="${P}" x2="${W-6}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="2" y="${yy+4}">${v.toFixed(0)}°</text>`}
- let bars='';const bw=n<2?W-P-6:(W-P-6)/(n-1);
+ const showRh=localStorage.hRh!=='0'&&rh.length,nowMs=Date.now(),tAt=i=>nowMs-(n-1-i)*iv*60000;
+ let g='';for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=8+PB*(1-k/4);g+=`<line x1="${P}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="2" y="${yy+4}">${v.toFixed(0)}°</text>`;
+  if(showRh)g+=`<text x="${W-R+4}" y="${yy+4}" style="fill:var(--cool)">${(rl+(rt-rl)*k/4).toFixed(0)}%</text>`}
+ const spanH=(n-1)*iv/60,stepH=spanH>16?3:spanH>8?2:1;let tk='';
+ {const t0=tAt(0),d=new Date(t0);d.setMinutes(0,0,0);d.setHours(d.getHours()+1);
+  for(;d.getTime()<=nowMs;d.setHours(d.getHours()+1)){if(d.getHours()%stepH)continue;const xx=x((d.getTime()-t0)/(iv*60000));if(xx<P+14||xx>W-R-14)continue;
+   tk+=`<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="8" y2="${8+PB}" stroke="var(--line)" opacity=".5"/><text x="${xx.toFixed(1)}" y="${H-6}" text-anchor="middle">${d.toLocaleTimeString([],{hour:'numeric'})}</text>`}}
+ let bars='';const bw=n<2?W-P-R:(W-P-R)/(n-1);
  [['A/C',1,'var(--cool)'],['Heat',4,'var(--heat)'],['Fan',2,'var(--muted)']].forEach((l,j)=>{const ty=H-78+j*16;
-  bars+=`<rect x="${P}" y="${ty}" width="${W-P-6}" height="12" rx="2" fill="var(--line)" opacity=".35"/><text x="2" y="${ty+10}">${l[0]}</text>`;
-  s.forEach((r,i)=>{if(r[4]&l[1]){const x0=Math.max(P,x(i)-bw/2),x1=Math.min(W-6,x(i)+bw/2);bars+=`<rect x="${x0.toFixed(1)}" y="${ty}" width="${Math.max(x1-x0,1.5).toFixed(1)}" height="12" fill="${l[2]}"><title>${l[0]} on</title></rect>`}})});
- const hrs=(n-1)*h.intervalMin/60;
- $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Temperature over the last day">${g}${bandsSvg}
-  <path d="${path(2)}" fill="none" stroke="var(--heat)" stroke-dasharray="4 4"/><path d="${path(3)}" fill="none" stroke="var(--cool)" stroke-dasharray="4 4"/>
-  <path d="${path(0)}" fill="none" stroke="var(--text)" stroke-width="2"/>${bars}
-  <text x="${P}" y="${H-6}">${hrs.toFixed(1)} h ago</text><text x="${W-40}" y="${H-6}">now</text></svg>`}
+  bars+=`<rect x="${P}" y="${ty}" width="${W-P-R}" height="12" rx="2" fill="var(--line)" opacity=".35"/><text x="2" y="${ty+10}">${l[0]}</text>`;
+  s.forEach((r,i)=>{if(r[4]&l[1]){const x0=Math.max(P,x(i)-bw/2),x1=Math.min(W-R,x(i)+bw/2);bars+=`<rect x="${x0.toFixed(1)}" y="${ty}" width="${Math.max(x1-x0,1.5).toFixed(1)}" height="12" fill="${l[2]}"/>`}})});
+ $('#chart').innerHTML=`<label class="muted" style="font-size:.85rem"><input type="checkbox" id="hRh"${showRh?' checked':''}${rh.length?'':' disabled'}> Show humidity</label>
+  <div style="position:relative"><svg id="hsvg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Temperature over the last day" style="touch-action:pan-y;display:block">${g}${tk}${bandsSvg}
+  <path d="${path(2,y)}" fill="none" stroke="var(--heat)" stroke-dasharray="4 4"/><path d="${path(3,y)}" fill="none" stroke="var(--cool)" stroke-dasharray="4 4"/>
+  ${showRh?`<path d="${path(1,yr)}" fill="none" stroke="var(--cool)" stroke-width="1.5" opacity=".8"/>`:''}
+  <path d="${path(0,y)}" fill="none" stroke="var(--text)" stroke-width="2"/>${bars}
+  <g id="hx" style="display:none;pointer-events:none"><line id="hxl" y1="8" y2="${H-64}" stroke="var(--muted)"/><circle id="hxt" r="4" fill="var(--text)"/><circle id="hxr" r="3.5" fill="var(--cool)"/></g></svg>
+  <div id="htip" style="display:none;position:absolute;top:4px;pointer-events:none;background:var(--card,#222);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:.8rem;line-height:1.35;white-space:nowrap;box-shadow:0 2px 8px #0006"></div></div>`;
+ $('#hRh').onchange=e=>{localStorage.hRh=e.target.checked?'1':'0';loadHistory()};
+ const svg=$('#hsvg'),tip=$('#htip'),hx=$('#hx'),tu=v=>v==null?'–':t2u(v).toFixed(1)+'°';
+ const show=ev=>{const r=svg.getBoundingClientRect(),vx=(ev.clientX-r.left)*W/r.width;
+  const i=Math.max(0,Math.min(n-1,Math.round((vx-P)/(W-P-R)*(n-1))));if(vx<P-4||vx>W-R+4){hide();return}
+  const q=s[i],xx=x(i),st=[q[4]&1?'A/C':'',q[4]&4?'Heat':'',q[4]&2?'Fan':''].filter(Boolean).join(', ')||'Idle';
+  $('#hxl').setAttribute('x1',xx);$('#hxl').setAttribute('x2',xx);hx.style.display='';
+  const c1=$('#hxt'),c2=$('#hxr');if(q[0]!=null){c1.setAttribute('cx',xx);c1.setAttribute('cy',y(q[0]));c1.style.display=''}else c1.style.display='none';
+  if(showRh&&q[1]!=null){c2.setAttribute('cx',xx);c2.setAttribute('cy',yr(q[1]));c2.style.display=''}else c2.style.display='none';
+  tip.innerHTML=`<b>${new Date(tAt(i)).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}</b><br>Temp ${tu(q[0])}${q[1]!=null?` · Humidity ${q[1].toFixed(0)}%`:''}<br>Heat set ${tu(q[2])} · Cool set ${tu(q[3])}<br>${st}`;
+  tip.style.display='block';const px=xx/W*r.width,tw=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(r.width-tw,px+12>r.width-tw?px-tw-12:px+12))+'px'};
+ const hide=()=>{hx.style.display='none';tip.style.display='none'};
+ svg.onpointermove=show;svg.onpointerdown=show;svg.onpointerleave=hide;svg.onpointercancel=hide}
  {const mo=h.month,f=m=>(m/60).toFixed(1)+' h';$('#monthLine').innerHTML=mo?`<b>This month (${String(mo.key).slice(4)}/${String(mo.key).slice(0,4)}):</b> Cool ${f(mo.coolMin)} · Heat ${f(mo.heatMin)} · Fan ${f(mo.fanMin)}`:'Monthly total starts once the clock is set.'}
  const d=h.days.slice().reverse();
  if(!d.length){$('#bars').innerHTML='<p class="muted">No full days recorded yet (the clock must be set).</p>'}else{
