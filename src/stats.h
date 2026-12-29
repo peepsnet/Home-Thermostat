@@ -1,5 +1,5 @@
 // Run-time statistics and history:
-//  * minutes of cooling, heating and fan per day for the last 14 days (kept
+//  * minutes of cooling, heating and fan per day for the last 400 days (kept
 //    in flash, saved every 15 minutes),
 //  * fan hours since the last filter change (filter reminder),
 //  * the last 24 hours of temperature, humidity, setpoints and equipment
@@ -28,6 +28,7 @@ float filterHoursUsed();
 bool filterDue(uint16_t limitHours);
 void resetFilter();
 
+void usageJson(uint32_t ym, JsonObject out);  // one month of daily totals (calendar)
 void historyJson(JsonObject out);  // samples + daily totals + filter
 void save();                       // flush counters to flash (before restart/OTA)
 

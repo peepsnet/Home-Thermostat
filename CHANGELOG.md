@@ -2,6 +2,8 @@
 
 ## 0.1.2 (unreleased)
 
+- Web History: new Monthly usage calendar showing cool/heat/fan hours per day, a total per week and per month (total = cool + heat), with arrows to go back up to a year. Daily totals are now kept for 400 days instead of 14 (older saved history is carried over).
+
 - Web History: the 24 h graph is taller, with clock-time gridlines, an optional humidity line (right axis) and hover/touch detail: a crosshair and tooltip show the time, temperature, humidity, setpoints and whether A/C, heat or fan was on.
 - Web History: the 24 h graph now shows the swing as a light blue band around the cool setpoint and a light orange band around the heat setpoint.
 - Fix: run-time history (daily totals, monthly total, filter hours and the 24 h

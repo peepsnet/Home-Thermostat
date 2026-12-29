@@ -355,6 +355,15 @@ void handleHistory() {
   sendJson(200, d);
 }
 
+void handleUsage() {
+  if (!authorized()) return;
+  const uint32_t ym = server.arg("ym").toInt();
+  if (ym < 200001 || ym > 209912 || ym % 100 < 1 || ym % 100 > 12) return sendError(400, "ym must be YYYYMM");
+  JsonDocument d;
+  stats::usageJson(ym, d.to<JsonObject>());
+  sendJson(200, d);
+}
+
 // {"hold":"none|temporary|permanent"} and/or {"away":true|false}
 void handleSchedule() {
   if (!authorized()) return;
@@ -421,6 +430,7 @@ void begin() {
   server.on("/api/factory-reset", HTTP_POST, handleFactoryReset);
   server.on("/api/matter/decommission", HTTP_POST, handleDecommission);
   server.on("/api/history", HTTP_GET, handleHistory);
+  server.on("/api/usage", HTTP_GET, handleUsage);
   server.on("/api/schedule", HTTP_POST, handleSchedule);
   server.on("/api/filter/reset", HTTP_POST, handleFilterReset);
   server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
