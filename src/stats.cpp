@@ -8,7 +8,9 @@
 namespace stats {
 namespace {
 
-constexpr size_t DAYS = 14;
+constexpr size_t DAYS = 400;      // daily totals kept (just over a year)
+constexpr size_t DAYS_OLD = 14;   // size of the table older versions saved (TAG_DAYS)
+constexpr size_t DAYS_LIST = 14;  // days returned in the history strip
 constexpr size_t SAMPLES = 288;  // 24 h at 5 min
 constexpr uint32_t SAMPLE_MS = 5UL * 60UL * 1000UL;
 constexpr uint32_t SAVE_MS = 15UL * 60UL * 1000UL;
@@ -92,7 +94,8 @@ void addMinutes(uint32_t& acc, uint16_t* dst, uint32_t* mdst) {
 // Give a changed struct a NEW tag and keep reading the old tag (migrating it),
 // so an update can never discard what the previous version saved.
 constexpr uint32_t FILE_MAGIC = 0x54415453;  // "STAT"
-constexpr uint8_t TAG_DAYS = 1, TAG_MONTH = 2, TAG_FILTER = 3, TAG_RING = 4;
+constexpr uint8_t TAG_DAYS = 1, TAG_MONTH = 2, TAG_FILTER = 3, TAG_RING = 4,
+                  TAG_DAYS2 = 5;  // 400-day table (TAG_DAYS held 14)
 const char* FILE_PATH = "/stats.bin";
 const char* FILE_TMP = "/stats.tmp";
 bool fsOk = false;
@@ -120,7 +123,7 @@ bool writeFile() {
     // still open for writing is not reliable, and it made every save look
     // failed, so nothing was ever kept across a restart.
     bool wrote = f.write((const uint8_t*)&magic, 4) == 4;
-    wrote = putRec(f, TAG_DAYS, days, sizeof days) && wrote;
+    wrote = putRec(f, TAG_DAYS2, days, sizeof days) && wrote;
     wrote = putRec(f, TAG_MONTH, &month, sizeof month) && wrote;
     wrote = putRec(f, TAG_FILTER, &filterSec, sizeof filterSec) && wrote;
     wrote = putRec(f, TAG_RING, b, sizeof(RingBlob)) && wrote;
@@ -156,7 +159,9 @@ bool readFile() {
   uint16_t len;
   while (f.read(&tag, 1) == 1 && f.read((uint8_t*)&len, 2) == 2) {
     const size_t pos = f.position();
-    if (tag == TAG_DAYS && len == sizeof days) f.read((uint8_t*)days, len);
+    if (tag == TAG_DAYS2 && len == sizeof days) f.read((uint8_t*)days, len);
+    else if (tag == TAG_DAYS && len == sizeof(Day) * DAYS_OLD && days[0].key == 0)
+      f.read((uint8_t*)days, len);  // saved by an older version: first 14 slots
     else if (tag == TAG_MONTH && len == sizeof month) f.read((uint8_t*)&month, len);
     else if (tag == TAG_FILTER && len == sizeof filterSec) f.read((uint8_t*)&filterSec, len);
     else if (tag == TAG_RING && len == sizeof(RingBlob)) {
@@ -174,8 +179,8 @@ bool readFile() {
 void migrateFromNvs() {
   prefs.begin("stats", false);
   bool any = false;
-  if (prefs.getBytesLength("days") == sizeof days) {
-    prefs.getBytes("days", days, sizeof days);
+  if (prefs.getBytesLength("days") == sizeof(Day) * DAYS_OLD) {
+    prefs.getBytes("days", days, sizeof(Day) * DAYS_OLD);
     any = true;
   }
   if (prefs.getBytesLength("month") == sizeof month) prefs.getBytes("month", &month, sizeof month);
@@ -320,7 +325,7 @@ void historyJson(JsonObject o) {
     e.add(p.flags);
   }
   JsonArray dd = o["days"].to<JsonArray>();
-  for (size_t i = 0; i < DAYS; i++) {
+  for (size_t i = 0; i < DAYS_LIST; i++) {
     if (!days[i].key) continue;
     JsonObject e = dd.add<JsonObject>();
     e["date"] = days[i].key;
@@ -336,6 +341,26 @@ void historyJson(JsonObject o) {
     mo["fanMin"] = month.fanMin;
   }
   o["filterHours"] = roundf(filterHoursUsed() * 10) / 10;
+}
+
+// One calendar month of daily totals: {"ym":202612,"first":202601,
+// "days":[[dayOfMonth,coolMin,heatMin,fanMin],...]}. `first` is the oldest
+// month with data (0 = none yet).
+void usageJson(uint32_t ym, JsonObject o) {
+  o["ym"] = ym;
+  uint32_t first = 0;
+  for (size_t i = 0; i < DAYS; i++)
+    if (days[i].key && (first == 0 || days[i].key / 100 < first)) first = days[i].key / 100;
+  o["first"] = first;
+  JsonArray a = o["days"].to<JsonArray>();
+  for (size_t i = 0; i < DAYS; i++) {
+    if (!days[i].key || days[i].key / 100 != ym) continue;
+    JsonArray e = a.add<JsonArray>();
+    e.add(days[i].key % 100);
+    e.add(days[i].coolMin);
+    e.add(days[i].heatMin);
+    e.add(days[i].fanMin);
+  }
 }
 
 }  // namespace stats

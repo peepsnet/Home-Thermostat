@@ -97,6 +97,10 @@ progress{width:100%}
 <section id="history" hidden>
  <div class="card"><h2>Last 24 hours</h2><div id="chart"></div>
   <p class="hint">Line: room temperature. Thin blue line: humidity (right axis). Dashed: heat and cool setpoints. Hover or touch the graph for the exact values at that time. The three strips under the graph show when the A/C (blue), heat (orange) and fan (grey) were running; the fan strip also lights up while cooling or heating with the fan.</p></div>
+ <div class="card"><h2>Monthly usage</h2>
+  <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:8px"><button class="btn sec" id="calPrev" aria-label="Previous month">&lsaquo;</button><b id="calTitle"></b><button class="btn sec" id="calNext" aria-label="Next month">&rsaquo;</button></div>
+  <div id="cal"></div>
+  <p class="hint">Hours per day: <span style="color:var(--cool)">C</span> cool, <span style="color:var(--heat)">H</span> heat, <span class="muted">F</span> fan. The week column and month row add up each day. Total is cool plus heat (the fan runs along with them, so it is not added again). Up to a year back; days before the thermostat had a clock are missing.</p></div>
  <div class="card"><h2>Run time per day</h2><div id="monthLine" class="muted" style="margin-bottom:8px"></div><div id="bars"></div></div>
  <div class="card"><h2>Air filter</h2><div id="filterLine" class="muted"></div>
   <div class="row" style="margin-top:10px"><button class="btn sec" id="filterReset">I changed the filter</button></div></div>
@@ -427,7 +431,37 @@ async function loadHistory(){try{const h=await api('/api/history');const sw=(CFG
  $('#bars').innerHTML=d.map(e=>{const ds=String(e.date),lab=ds.slice(4,6)+'/'+ds.slice(6);
   const b=(m,c,l)=>`<div style="display:flex;align-items:center;gap:6px;font-size:.8rem"><span style="width:34px" class="muted">${l}</span><div style="height:8px;border-radius:4px;background:${c};width:${(m/mx*100).toFixed(1)}%"></div><span class="muted">${(m/60).toFixed(1)} h</span></div>`;
   return `<div style="margin-bottom:8px"><b>${lab}</b>${b(e.coolMin,'var(--cool)','Cool')}${b(e.heatMin,'var(--heat)','Heat')}${b(e.fanMin,'var(--muted)','Fan')}</div>`}).join('')}
- $('#filterLine').textContent=h.filterLimit?`${h.filterHours} of ${h.filterLimit} fan hours used since the last filter change.`:`${h.filterHours} fan hours since the last reset. Reminder is off.`;
+ loadCal();$('#filterLine').textContent=h.filterLimit?`${h.filterHours} of ${h.filterLimit} fan hours used since the last filter change.`:`${h.filterHours} fan hours since the last reset. Reminder is off.`;
+}catch(e){toast(e.message)}}
+
+// --- Monthly usage calendar
+let CALM=0;
+async function loadCal(ym){try{const now=new Date(),cur=now.getFullYear()*100+now.getMonth()+1;
+ if(!CALM)CALM=cur;if(ym)CALM=ym;
+ const mAdd=(k,n)=>{let y=Math.floor(k/100),m=k%100-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y*100+m+1};
+ const minM=mAdd(cur,-12);if(CALM<minM)CALM=minM;if(CALM>cur)CALM=cur;
+ const u=await api('/api/usage?ym='+CALM),Y=Math.floor(CALM/100),M=CALM%100;
+ const by={};u.days.forEach(r=>by[r[0]]=r);
+ const hh=m=>m?(m/60).toFixed(1):'–',z=()=>[0,0,0],add=(a,r)=>{a[0]+=r[1];a[1]+=r[2];a[2]+=r[3]};
+ const tot=a=>a[0]+a[1];
+ const cell=(c,h,f,big)=>`<div style="font-size:${big?'.78':'.7'}rem;line-height:1.25"><span style="color:var(--cool)">${hh(c)}</span> <span style="color:var(--heat)">${hh(h)}</span> <span class="muted">${hh(f)}</span></div>`;
+ const first=new Date(Y,M-1,1).getDay(),dim=new Date(Y,M,0).getDate(),wks=Math.ceil((first+dim)/7);
+ let g='<div style="display:grid;grid-template-columns:repeat(7,1fr) 1.25fr;gap:3px;text-align:center">';
+ ['S','M','T','W','T','F','S'].forEach(d=>g+=`<div class="muted" style="font-size:.75rem">${d}</div>`);g+='<div class="muted" style="font-size:.75rem">Week</div>';
+ const mt=z();
+ for(let w=0;w<wks;w++){const wt=z();let has=false;
+  for(let c=0;c<7;c++){const d=w*7+c-first+1;
+   if(d<1||d>dim){g+='<div></div>';continue}
+   const r=by[d];if(r){add(wt,r);add(mt,r);has=true}
+   g+=`<div style="border:1px solid var(--line);border-radius:6px;padding:2px 1px;min-height:46px"><div class="muted" style="font-size:.7rem">${d}</div>${r?cell(r[1],r[2],r[3]):'<div class="muted" style="font-size:.7rem">–</div>'}</div>`}
+  g+=`<div style="border:1px solid var(--line);border-radius:6px;padding:2px 1px;background:var(--line);background:color-mix(in srgb,var(--line) 40%,transparent)"><div class="muted" style="font-size:.7rem">Total ${has?hh(tot(wt)):'–'}</div>${has?cell(wt[0],wt[1],wt[2]):''}</div>`}
+ g+='</div>';
+ const mn=new Date(Y,M-1,1).toLocaleString([],{month:'long',year:'numeric'});
+ g+=`<div style="margin-top:8px"><b>${mn} total:</b> <span style="color:var(--cool)">Cool ${hh(mt[0])} h</span> · <span style="color:var(--heat)">Heat ${hh(mt[1])} h</span> · <span class="muted">Fan ${hh(mt[2])} h</span> · <b>Total ${hh(tot(mt))} h</b></div>`;
+ if(!u.days.length)g+='<p class="muted">No usage recorded for this month.</p>';
+ $('#cal').innerHTML=g;$('#calTitle').textContent=mn;
+ $('#calPrev').disabled=CALM<=minM||(u.first&&CALM<=u.first);$('#calNext').disabled=CALM>=cur;
+ $('#calPrev').onclick=()=>loadCal(mAdd(CALM,-1));$('#calNext').onclick=()=>loadCal(mAdd(CALM,1));
 }catch(e){toast(e.message)}}
 
 // --- manual time
