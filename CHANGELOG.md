@@ -2,6 +2,8 @@
 
 ## 0.1.2 (unreleased)
 
+- Web History: the 24 h graph tooltip is now a formatted table (time header, temperature, humidity, setpoints, and A/C / Heat / Fan badges).
+
 - Web History: new Monthly usage calendar showing cool/heat/fan hours per day, a total per week and per month (total = cool + heat), with arrows to go back up to a year. Daily totals are now kept for 400 days instead of 14 (older saved history is carried over).
 
 - Web History: the 24 h graph is taller, with clock-time gridlines, an optional humidity line (right axis) and hover/touch detail: a crosshair and tooltip show the time, temperature, humidity, setpoints and whether A/C, heat or fan was on.
