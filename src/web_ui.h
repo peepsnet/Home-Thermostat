@@ -411,7 +411,7 @@ async function loadHistory(){try{const h=await api('/api/history');const sw=(CFG
   ${showRh?`<path d="${path(1,yr)}" fill="none" stroke="var(--cool)" stroke-width="1.5" opacity=".8"/>`:''}
   <path d="${path(0,y)}" fill="none" stroke="var(--text)" stroke-width="2"/>${bars}
   <g id="hx" style="display:none;pointer-events:none"><line id="hxl" y1="8" y2="${H-64}" stroke="var(--muted)"/><circle id="hxt" r="4" fill="var(--text)"/><circle id="hxr" r="3.5" fill="var(--cool)"/></g></svg>
-  <div id="htip" style="display:none;position:absolute;top:4px;pointer-events:none;background:var(--card,#222);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:.8rem;line-height:1.35;white-space:nowrap;box-shadow:0 2px 8px #0006"></div></div>`;
+  <div id="htip" style="display:none;position:absolute;top:4px;pointer-events:none;background:var(--card,#222);border:1px solid var(--line);border-radius:10px;padding:6px 0;min-width:200px;font-size:.8rem;line-height:1.35;white-space:nowrap;box-shadow:0 2px 8px #0006"></div></div>`;
  $('#hRh').onchange=e=>{localStorage.hRh=e.target.checked?'1':'0';loadHistory()};
  const svg=$('#hsvg'),tip=$('#htip'),hx=$('#hx'),tu=v=>v==null?'–':t2u(v).toFixed(1)+'°';
  const show=ev=>{const r=svg.getBoundingClientRect(),vx=(ev.clientX-r.left)*W/r.width;
@@ -420,7 +420,11 @@ async function loadHistory(){try{const h=await api('/api/history');const sw=(CFG
   $('#hxl').setAttribute('x1',xx);$('#hxl').setAttribute('x2',xx);hx.style.display='';
   const c1=$('#hxt'),c2=$('#hxr');if(q[0]!=null){c1.setAttribute('cx',xx);c1.setAttribute('cy',y(q[0]));c1.style.display=''}else c1.style.display='none';
   if(showRh&&q[1]!=null){c2.setAttribute('cx',xx);c2.setAttribute('cy',yr(q[1]));c2.style.display=''}else c2.style.display='none';
-  tip.innerHTML=`<b>${new Date(tAt(i)).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}</b><br>Temp ${tu(q[0])}${q[1]!=null?` · Humidity ${q[1].toFixed(0)}%`:''}<br>Heat set ${tu(q[2])} · Cool set ${tu(q[3])}<br>${st}`;
+  const dot=c=>`<i style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:${c}"></i>`,
+   row=(c,l,v,sep)=>`<tr${sep?' style="border-top:1px solid var(--line)"':''}><td style="padding:${sep?'5px':'2px'} 12px 2px;color:var(--muted)">${dot(c)}${l}</td><td style="padding:${sep?'5px':'2px'} 12px 2px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums">${v}</td></tr>`,
+   bd=(l,c)=>`<span style="display:inline-block;margin-left:4px;padding:1px 8px;border-radius:9px;font-size:.75rem;color:#fff;background:${c}">${l}</span>`,
+   badges=[q[4]&1?bd('A/C','var(--cool)'):'',q[4]&4?bd('Heat','var(--heat)'):'',q[4]&2?bd('Fan','var(--muted)'):''].join('')||'<span class="muted">Idle</span>';
+  tip.innerHTML=`<div style="padding:2px 12px 5px;font-weight:600;border-bottom:1px solid var(--line)">${new Date(tAt(i)).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}</div><table style="border-collapse:collapse;width:100%">${row('var(--text)','Temperature',tu(q[0]))}${showRh&&q[1]!=null?row('var(--cool)','Humidity',q[1].toFixed(0)+'%'):''}${row('var(--heat)','Heat setpoint',tu(q[2]),1)}${row('var(--cool)','Cool setpoint',tu(q[3]))}${row('transparent','Running',badges,1)}</table>`;
   tip.style.display='block';const px=xx/W*r.width,tw=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(r.width-tw,px+12>r.width-tw?px-tw-12:px+12))+'px'};
  const hide=()=>{hx.style.display='none';tip.style.display='none'};
  svg.onpointermove=show;svg.onpointerdown=show;svg.onpointerleave=hide;svg.onpointercancel=hide}
